@@ -13,7 +13,7 @@ BiaoSUB 是自建的订阅聚合面板。把自建节点链接和机场订阅地
   - **默认模板**：带预设的 Clash 头部、名为 `Proxy` 的选择策略组（使用全部已选节点）和一套规则。
   - **空白模板**：没有那套长头部。保存后仍是一份能用的配置：已选节点、名为 `Proxy` 的选择组，以及 `MATCH,Proxy`。
   - **托管 YAML**：保留上传文件里的头部、`proxy-groups` 和 `rules`，并把当前已选节点写进 `proxies`。同名代理用已选节点替换，上传文件里其余代理保留，新节点追加在后面。空的策略组，或带 `include-all` / `use-all-proxies` 的策略组，会填上这些已选节点名。已经写明成员的策略组保持原样。
-- 系统设置里可以导出、导入备份。恢复默认是覆盖；请求体里带 `"mode": "append"` 才追加。覆盖时保留原来的数字 id，聚合组里的资源引用还在。
+- 系统设置里可以导出、导入备份。导出始终是当前全部数据，不受导入方式影响。导入时界面可选择覆盖或追加；请求体里带 `"mode": "append"` 才追加，否则覆盖。覆盖时保留原来的数字 id，聚合组里的资源引用还在。
 - **链式代理**写在聚合组已选资源上，输出到 Clash 的 `dialer-proxy`。目标可以是策略组，也可以是另一个已选节点。保存时会拒绝空目标、不存在的名字和自己指向自己。Base64 分享链接仍然是普通 URI，**不含链式**。组里启用了链式时，面板会提示这一点。
 
 ## 协议和导入、输出
@@ -47,20 +47,21 @@ mKCP，以及把 Hysteria 当作 VMess/VLESS/Trojan 的传输时，分享链接�
 
 下面这些当前核心里有，但没有稳定的单条分享链接，面板不把它们收成节点：OpenVPN、OpenConnect、MASQUE、Tailcat、Tor、DNS 出站。系统设置里的 SOCKS5 只用来拉远程订阅，不是节点类型。
 
-导入可以是 Clash Meta YAML、标准 Base64 节点列表，或一行一个的原始 URI。
+导入可以是整份 Clash Meta YAML、单条 Clash 代理 YAML、sing-box 或 Xray 出站 JSON、标准 Base64 节点列表，或一行一个的原始 URI。也可以直接上传 `.txt`、`.yaml`、`.yml`、`.json` 文件。
 
 公开订阅用聚合组的 **16 位 token**，不是数字 id。`/api/g/64` 这种数字路径会 404，正文是「订阅不存在」。
 
 ```
-https://<PROJECT_NAME>.pages.dev/api/g/<group-token>                   Clash Meta YAML（默认，含策略组和规则）
+https://<PROJECT_NAME>.pages.dev/api/g/<group-token>?format=clash      完整 Clash Meta YAML（面板「Clash」按钮复制这个，含策略组和规则）
 https://<PROJECT_NAME>.pages.dev/api/g/<group-token>?format=base64     v2rayN 用的标准 Base64（A-Za-z0-9+/，保留 = 填充）
 https://<PROJECT_NAME>.pages.dev/api/g/<group-token>?format=singbox    sing-box 出站 JSON（WireGuard 写在 endpoints）
 https://<PROJECT_NAME>.pages.dev/api/g/<group-token>?format=list       只有 proxies 的 Clash 节点列表，可给 proxy-provider 用
+https://<PROJECT_NAME>.pages.dev/api/g/<group-token>                   不带 format 时按客户端识别（面板「自动识别」按钮复制这个）
 ```
 
-`format=clash` 或 `format=yaml` 与默认相同。`format=v2ray` / `uri` 等同 Base64，`format=sing-box` / `sb` 等同 sing-box，`format=provider` 等同节点列表。四种输出使用同一套筛选、处理和重名规则。重名会变成 `香港`、`香港 1`。sing-box 会跳过 SSR 和 SOCKS4；链式代理只出现在完整 Clash 订阅里。
+面板上标成「Clash」的复制按钮和二维码会带上 `?format=clash`，这样无论哪个客户端来拉取，都会得到完整 Clash 订阅，而不会被识别成 Base64 或 sing-box。`format=yaml` 与 `format=clash` 相同。`format=v2ray` / `uri` 等同 Base64，`format=sing-box` / `sb` 等同 sing-box，`format=provider` 等同节点列表。没有 `format` 时，User-Agent 含 sing-box 会返回出站 JSON，含 v2rayN / v2rayNG / v2rayU 会返回 Base64，其余默认 Clash。四种输出使用同一套筛选、处理和重名规则。重名会变成 `香港`、`香港 1`。sing-box 会跳过 SSR 和 SOCKS4；链式代理只出现在完整 Clash 订阅里。
 
-管理接口要先登录。服务端用 `ADMIN_PASSWORD` 签发 12 小时的会话令牌，浏览器只放在 `sessionStorage`，关掉标签页就没了。`/api/g/<group-token>` 不需要管理登录。
+管理接口要先登录。服务端用 `ADMIN_PASSWORD` 签发 12 小时的会话令牌。默认只放在 `sessionStorage`，关掉标签页就退出。登录时若勾选「在这个浏览器记住登录」，会话会放在 `localStorage`，同一浏览器 12 小时内不用再输入。系统设置里可以作废全部登录会话。`/api/g/<group-token>` 不需要管理登录。
 
 ## 用网页部署到 Cloudflare
 
@@ -164,13 +165,13 @@ Retry 使用同一次提交再构建。绑定和密钥是在这次重试之前�
 ### 8. 第一次登录，并做出订阅
 
 1. 浏览器打开 `https://<PROJECT_NAME>.pages.dev`。刚部署完若打不开，等一分钟再试，或换一个网络。这是 `*.pages.dev` 的域名还没在你这边解析开，不是构建失败。
-2. 页面中央是登录卡，标题是 BiaoSUB，密码框提示「管理密码」。输入第 6 步的密码，点 **登录**。
+2. 页面中央是登录卡，标题是 BiaoSUB，密码框提示「管理密码」。输入第 6 步的密码，点 **登录**。若希望关掉标签页后 12 小时内不用再输入，勾选「在这个浏览器记住登录」。
    - 什么都没输入就点登录：按钮下方显示「请输入密码」，不会发请求。
    - 密码不对：提示「密码错误」。
    - 提示「服务端未配置 ADMIN_PASSWORD」：生产环境没加密保存这个变量，或保存之后没有 Retry。回到第 6、7 步。
 3. 登录后默认在 **资源池**。添加一条自建节点链接，或一个机场订阅地址。
 4. 打开 **聚合订阅组** → **新建聚合组**。先选模板（默认、空白或托管 YAML），填写组名，勾选资源。需要过滤、去重或重命名时，打开 **节点处理**。需要链式时打开它，并选择策略组或其他已选节点，再 **创建**。
-5. 卡片上 **Clash** 复制的是 `https://<PROJECT_NAME>.pages.dev/api/g/<16位token>`。**Base64**、**sing-box**、**节点列表** 分别带 `?format=base64`、`?format=singbox`、`?format=list`。把 Clash 地址填进 Clash Meta / Mihomo，把 sing-box 地址给能导入出站 JSON 的客户端。启用了链式时，卡片上会写明只有完整 Clash 订阅包含链式。
+5. 卡片上 **Clash** 复制的是 `https://<PROJECT_NAME>.pages.dev/api/g/<16位token>?format=clash`，这是完整 Clash Meta 订阅。**Base64**、**sing-box**、**节点列表** 分别带 `?format=base64`、`?format=singbox`、`?format=list`。**自动识别** 复制不带 `format` 的地址，由客户端自行选择格式。也可以扫二维码，或在二维码窗口下载对应格式的文件。把 Clash 地址填进 Clash Meta / Mihomo，把 sing-box 地址给能导入出站 JSON 的客户端。启用了链式时，卡片上会写明只有完整 Clash 订阅包含链式。
 
 ### 以后怎么更新
 

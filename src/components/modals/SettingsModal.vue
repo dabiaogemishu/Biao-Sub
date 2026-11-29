@@ -9,6 +9,13 @@
       <div class="mb-6">
         <h4 class="font-bold text-sm text-adaptive-white mb-2">数据管理</h4>
         <p class="text-xs text-adaptive-muted mb-3">导出或恢复本面板里的资源、聚合组和模板。备份可以带上代理的主机和端口，但不会写入代理密码。文件是明文，请妥善保管。</p>
+        <div class="flex flex-wrap gap-2 mb-4">
+          <button type="button" @click="exportBackup" class="btn btn-sm btn-outline btn-primary gap-1">
+            <i class="fa-solid fa-download"></i> 导出备份
+          </button>
+        </div>
+        <h5 class="font-bold text-xs text-adaptive-white mb-2">导入备份</h5>
+        <p class="text-xs text-adaptive-muted mb-3">下面的覆盖或追加只影响导入，不会改变导出内容。</p>
         <div class="flex flex-wrap gap-3 mb-3">
           <label class="flex items-center gap-2 cursor-pointer">
             <input v-model="restoreMode" type="radio" class="radio radio-sm radio-primary" value="overwrite" />
@@ -25,10 +32,7 @@
           <span class="text-sm">如果备份里有代理设置，一并恢复主机和端口（不含密码）</span>
         </label>
         <div class="flex flex-wrap gap-2">
-          <button @click="exportBackup" class="btn btn-sm btn-outline btn-primary gap-1">
-            <i class="fa-solid fa-download"></i> 导出备份
-          </button>
-          <button @click="triggerImport" class="btn btn-sm btn-outline btn-secondary gap-1">
+          <button type="button" @click="triggerImport" class="btn btn-sm btn-outline btn-secondary gap-1">
             <i class="fa-solid fa-upload"></i> 导入备份
           </button>
           <input ref="importFileRef" type="file" class="hidden" accept=".json" @change="importBackup" />
@@ -69,7 +73,7 @@
       <!-- 登录会话 -->
       <div class="mb-6">
         <h4 class="font-bold text-sm text-adaptive-white mb-2">登录会话</h4>
-        <p class="text-xs text-adaptive-muted mb-3">作废后，所有已登录的浏览器都需要重新输入管理密码。不用去 Cloudflare 控制台改密钥。</p>
+        <p class="text-xs text-adaptive-muted mb-3">登录时如果勾选了「记住登录」，这个浏览器会在 12 小时内保持登录；关掉标签页也不会退出。作废后，所有已登录的浏览器都需要重新输入管理密码。不用去 Cloudflare 控制台改密钥。</p>
         <button type="button" class="btn btn-sm btn-outline btn-warning" :disabled="revoking" @click="revokeSessions">
           {{ revoking ? '处理中...' : '作废全部登录会话' }}
         </button>

@@ -402,6 +402,7 @@
           <button type="button" class="btn btn-xs btn-outline btn-secondary" @click="copyText(refreshedLinks.base64)">复制 Base64</button>
           <button type="button" class="btn btn-xs btn-outline btn-accent" @click="copyText(refreshedLinks.singbox)">复制 sing-box</button>
           <button type="button" class="btn btn-xs btn-outline" @click="copyText(refreshedLinks.list)">复制节点列表</button>
+          <button type="button" class="btn btn-xs btn-ghost" @click="copyText(refreshedLinks.auto)">复制自动识别</button>
         </div>
         <p class="text-xs break-all mt-2 text-adaptive-white">{{ refreshedLinks.clash }}</p>
       </div>

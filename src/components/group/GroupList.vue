@@ -1,16 +1,20 @@
 <template>
   <div>
     <!-- 操作栏 -->
-    <div class="flex flex-wrap gap-2 mb-4 sm:mb-6">
+    <div class="flex flex-wrap gap-2 mb-4 sm:mb-6 items-center">
       <button class="btn btn-accent btn-sm sm:btn-md gap-2 shadow-lg" @click="openAddGroup">
         <i class="fa-solid fa-plus"></i> 新建聚合组
       </button>
+      <label v-if="store.groups.length" class="input input-bordered input-sm sm:input-md bg-adaptive-input flex items-center gap-2 flex-1 min-w-[12rem] max-w-md">
+        <i class="fa-solid fa-magnifying-glass text-adaptive-muted text-xs"></i>
+        <input v-model="groupQuery" type="search" class="grow bg-transparent outline-none" placeholder="搜索聚合组名称" />
+      </label>
     </div>
-    <p class="text-xs text-adaptive-muted mb-4">把资源池里已添加的节点组合成一条订阅。按客户端复制 Clash、Base64 或 sing-box 链接，粘贴进去即可。</p>
+    <p class="text-xs text-adaptive-muted mb-4">把资源池里已添加的节点组合成一条订阅。按客户端复制 Clash、Base64 或 sing-box 链接，粘贴进去即可。「Clash」链接已固定为完整 Clash 订阅；若希望按客户端自动选格式，请复制「自动识别」。</p>
 
     <!-- 聚合组列表 -->
     <div ref="groupListRef" class="grid gap-3 sm:gap-4">
-      <div v-for="g in store.groups" :key="g.id"
+      <div v-for="g in visibleGroups" :key="g.id"
         class="card glass-panel hover:shadow-xl transition-all duration-300 group border border-transparent hover:border-accent/30"
         :class="{ 'just-saved': isHighlighted(g.id) }"
         :data-id="g.id">
@@ -33,24 +37,27 @@
                 </span>
                 <span v-if="isPaused(g)" class="badge badge-warning badge-sm">已暂停</span>
                 <span v-for="label in processBadges(g)" :key="label" class="badge badge-outline badge-sm">{{ label }}</span>
-                <span v-if="groupTraffic(g)" class="badge badge-ghost badge-sm">{{ groupTraffic(g) }}</span>
-                <span v-if="g.access_count" class="badge badge-ghost badge-sm">
-                  <i class="fa-solid fa-chart-simple mr-1"></i> {{ g.access_count }}次
+                <span v-if="groupTraffic(g)" class="badge badge-sm" :class="groupTrafficClass(g)">{{ groupTraffic(g) }}</span>
+                <span v-if="g.access_count || lastAccessText(g)" class="badge badge-ghost badge-sm">
+                  <i class="fa-solid fa-chart-simple mr-1"></i> {{ accessLabel(g) }}
                 </span>
               </div>
               <!-- 订阅链接 -->
               <div class="mt-2 flex flex-wrap gap-1 sm:gap-2">
-                <button @click="copyLink(g.token, 'clash')" class="btn btn-xs btn-outline btn-primary gap-1 tooltip" data-tip="完整 Clash 订阅，含策略组、规则和链式代理">
+                <button type="button" @click="copyLink(g.token, 'clash')" class="btn btn-xs btn-outline btn-primary gap-1 tooltip" data-tip="完整 Clash 订阅，含策略组、规则和链式代理，已固定 format=clash" aria-label="复制 Clash 订阅链接">
                   <i class="fa-solid fa-copy"></i> Clash
                 </button>
-                <button @click="copyLink(g.token, 'base64')" class="btn btn-xs btn-outline btn-secondary gap-1 tooltip" data-tip="给 v2rayN 等用的节点列表，不含链式">
+                <button type="button" @click="copyLink(g.token, 'base64')" class="btn btn-xs btn-outline btn-secondary gap-1 tooltip" data-tip="给 v2rayN 等用的节点列表，不含链式" aria-label="复制 Base64 订阅链接">
                   <i class="fa-solid fa-copy"></i> Base64
                 </button>
-                <button @click="copyLink(g.token, 'singbox')" class="btn btn-xs btn-outline btn-accent gap-1 tooltip" data-tip="sing-box 出站配置，不含链式">
+                <button type="button" @click="copyLink(g.token, 'singbox')" class="btn btn-xs btn-outline btn-accent gap-1 tooltip" data-tip="sing-box 出站配置，不含链式" aria-label="复制 sing-box 订阅链接">
                   <i class="fa-solid fa-copy"></i> sing-box
                 </button>
-                <button @click="copyLink(g.token, 'list')" class="btn btn-xs btn-outline gap-1 tooltip" data-tip="只有节点的 Clash 列表，可给 proxy-provider 用，不含链式">
+                <button type="button" @click="copyLink(g.token, 'list')" class="btn btn-xs btn-outline gap-1 tooltip" data-tip="只有节点的 Clash 列表，可给 proxy-provider 用，不含链式" aria-label="复制节点列表链接">
                   <i class="fa-solid fa-copy"></i> 节点列表
+                </button>
+                <button type="button" @click="copyLink(g.token, 'auto')" class="btn btn-xs btn-ghost gap-1 tooltip" data-tip="不带 format，由客户端自行识别格式" aria-label="复制自动识别订阅链接">
+                  <i class="fa-solid fa-copy"></i> 自动识别
                 </button>
               </div>
               <p v-if="isHighlighted(g.id)" class="text-xs text-accent mt-2 leading-relaxed">刚创建，把上面的订阅链接复制到客户端即可。</p>
@@ -59,19 +66,19 @@
             </div>
             <!-- 操作按钮 -->
             <div class="flex gap-1 flex-shrink-0">
-              <button @click="showGroupQr(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="显示订阅二维码，方便手机客户端扫码导入">
+              <button type="button" @click="showGroupQr(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="显示订阅二维码，或下载订阅文件" aria-label="显示订阅二维码或下载订阅文件">
                 <i class="fa-solid fa-qrcode"></i>
               </button>
-              <button @click="copyGroup(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="复制成一个新的聚合组，订阅链接会重新生成">
+              <button type="button" @click="copyGroup(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="复制成一个新的聚合组，订阅链接会重新生成" aria-label="复制成新的聚合组">
                 <i class="fa-solid fa-clone"></i>
               </button>
-              <button @click="toggleGroupStatus(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" :data-tip="isPaused(g) ? '恢复这个聚合组的订阅' : '暂停后，客户端暂时拉不到这条订阅'">
+              <button type="button" @click="toggleGroupStatus(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" :data-tip="isPaused(g) ? '恢复这个聚合组的订阅' : '暂停后，客户端暂时拉不到这条订阅'" :aria-label="isPaused(g) ? '恢复这个聚合组的订阅' : '暂停这个聚合组的订阅'">
                 <i :class="isPaused(g) ? 'fa-solid fa-play' : 'fa-solid fa-pause'"></i>
               </button>
-              <button @click="openEditGroup(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="编辑这个聚合组">
+              <button type="button" @click="openEditGroup(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="编辑这个聚合组" aria-label="编辑这个聚合组">
                 <i class="fa-solid fa-pen"></i>
               </button>
-              <button @click="deleteGroup(g.id)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm text-error tooltip" data-tip="删除这个聚合组">
+              <button type="button" @click="deleteGroup(g.id)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm text-error tooltip" data-tip="删除这个聚合组" aria-label="删除这个聚合组">
                 <i class="fa-solid fa-trash"></i>
               </button>
             </div>
@@ -86,18 +93,21 @@
         <h3 class="font-bold text-lg text-adaptive-white mb-2">订阅二维码</h3>
         <p class="text-xs text-adaptive-muted mb-3">{{ qrModal.name }} · {{ qrFormatLabel }}</p>
         <div class="flex flex-wrap gap-1 mb-3">
-          <button class="btn btn-xs" :class="qrModal.format === 'clash' ? 'btn-primary' : 'btn-outline'" @click="setQrFormat('clash')">Clash</button>
-          <button class="btn btn-xs" :class="qrModal.format === 'base64' ? 'btn-secondary' : 'btn-outline'" @click="setQrFormat('base64')">Base64</button>
-          <button class="btn btn-xs" :class="qrModal.format === 'singbox' ? 'btn-accent' : 'btn-outline'" @click="setQrFormat('singbox')">sing-box</button>
-          <button class="btn btn-xs" :class="qrModal.format === 'list' ? 'btn-outline btn-active' : 'btn-outline'" @click="setQrFormat('list')">节点列表</button>
+          <button type="button" class="btn btn-xs" :class="qrModal.format === 'clash' ? 'btn-primary' : 'btn-outline'" @click="setQrFormat('clash')">Clash</button>
+          <button type="button" class="btn btn-xs" :class="qrModal.format === 'base64' ? 'btn-secondary' : 'btn-outline'" @click="setQrFormat('base64')">Base64</button>
+          <button type="button" class="btn btn-xs" :class="qrModal.format === 'singbox' ? 'btn-accent' : 'btn-outline'" @click="setQrFormat('singbox')">sing-box</button>
+          <button type="button" class="btn btn-xs" :class="qrModal.format === 'list' ? 'btn-outline btn-active' : 'btn-outline'" @click="setQrFormat('list')">节点列表</button>
+          <button type="button" class="btn btn-xs" :class="qrModal.format === 'auto' ? 'btn-ghost btn-active' : 'btn-ghost'" @click="setQrFormat('auto')">自动识别</button>
         </div>
         <div class="bg-white rounded-xl p-3 flex justify-center min-h-[220px] items-center">
           <img v-if="qrModal.dataUrl" :src="qrModal.dataUrl" alt="订阅二维码" class="w-52 h-52" />
           <span v-else class="loading loading-spinner loading-md text-primary"></span>
         </div>
-        <p class="text-xs text-adaptive-muted mt-3">二维码在本机生成，不会发到外部网站。请只给自己的客户端扫描。</p>
-        <div class="modal-action">
-          <button class="btn btn-ghost" @click="closeQr">关闭</button>
+        <p class="text-xs text-adaptive-muted mt-3">二维码在本机生成，不会发到外部网站。请只给自己的客户端扫描。Clash 二维码使用固定的 format=clash 链接。</p>
+        <div class="modal-action flex-wrap">
+          <button type="button" class="btn btn-sm btn-outline" @click="copyQrLink">复制链接</button>
+          <button type="button" class="btn btn-sm btn-outline" :disabled="downloading" @click="downloadQrFile">{{ downloading ? '下载中...' : '下载文件' }}</button>
+          <button type="button" class="btn btn-ghost" @click="closeQr">关闭</button>
         </div>
       </div>
       <form method="dialog" class="modal-backdrop" @click="closeQr"></form>
@@ -106,6 +116,10 @@
     <div v-if="store.groups.length === 0" class="text-center py-16">
       <i class="fa-solid fa-object-ungroup text-6xl text-adaptive-muted opacity-30 mb-4"></i>
       <p class="text-adaptive-muted text-lg">还没有聚合组。把资源池里的节点组合起来，就能得到一条订阅链接。</p>
+    </div>
+    <div v-else-if="visibleGroups.length === 0" class="text-center py-12">
+      <p class="text-adaptive-muted mb-3">没有名称匹配的聚合组</p>
+      <button type="button" class="btn btn-sm btn-ghost" @click="groupQuery = ''">清除搜索</button>
     </div>
   </div>
 </template>
@@ -116,14 +130,21 @@ import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadGroups } from '../../api/index.js'
 import { revealGroups } from '../../utils/helpers.js'
 import { showToast, copyText } from '../../utils/helpers.js'
-import { moveItem, processLabels, subscriptionLinks, withProcess, mergeTrafficInfos, trafficSummary } from '../../utils/panel.js'
+import { moveItem, processLabels, subscriptionLinks, subscriptionUrl, withProcess, mergeTrafficInfos, trafficSummary, trafficBadgeClass, formatSqliteUtc } from '../../utils/panel.js'
 import { API } from '../../api/config.js'
 import { defaultHeader, defaultRules } from '../../api/config.js'
 
 const store = useMainStore()
 const groupListRef = ref(null)
+const groupQuery = ref('')
+const downloading = ref(false)
 const qrModal = ref({ show: false, name: '', token: '', format: 'clash', dataUrl: '' })
-const qrFormatLabel = computed(() => ({ clash: 'Clash 订阅', base64: 'Base64 订阅', singbox: 'sing-box 订阅', list: '节点列表' }[qrModal.value.format] || 'Clash 订阅'))
+const qrFormatLabel = computed(() => ({ clash: 'Clash 订阅', base64: 'Base64 订阅', singbox: 'sing-box 订阅', list: '节点列表', auto: '自动识别' }[qrModal.value.format] || 'Clash 订阅'))
+const visibleGroups = computed(() => {
+  const needle = groupQuery.value.trim().toLowerCase()
+  if (!needle) return store.groups
+  return store.groups.filter(group => String(group.name || '').toLowerCase().includes(needle))
+})
 
 function isHighlighted(id) {
   return store.highlightedGroupIds.includes(String(id))
@@ -176,17 +197,39 @@ function isPaused(group) {
   return Number(group.status) === 0
 }
 
-function groupTraffic(group) {
+function groupTrafficInfo(group) {
   const ids = new Set((group.config || []).map(item => String(item.subId)))
   const infos = store.resources.filter(item => ids.has(String(item.id))).map(item => item.info)
-  return trafficSummary(mergeTrafficInfos(infos))
+  return mergeTrafficInfos(infos)
+}
+
+function groupTraffic(group) {
+  return trafficSummary(groupTrafficInfo(group))
+}
+
+function groupTrafficClass(group) {
+  return trafficBadgeClass(groupTrafficInfo(group))
+}
+
+function lastAccessText(group) {
+  return formatSqliteUtc(group.last_accessed)
+}
+
+function accessLabel(group) {
+  const count = Number(group.access_count) || 0
+  const when = lastAccessText(group)
+  if (count && when) return `${count}次 · 最近 ${when}`
+  if (count) return `${count}次`
+  return when ? `最近 ${when}` : ''
+}
+
+function currentSubUrl(token, format) {
+  return subscriptionUrl(subscriptionLinks(window.location.origin, token), format)
 }
 
 async function renderQr(token, format) {
-  const links = subscriptionLinks(window.location.origin, token)
-  const url = format === 'base64' ? links.base64 : format === 'singbox' ? links.singbox : format === 'list' ? links.list : links.clash
   const { default: QRCode } = await import('qrcode')
-  return QRCode.toDataURL(url, { width: 420, margin: 1, errorCorrectionLevel: 'M' })
+  return QRCode.toDataURL(currentSubUrl(token, format), { width: 420, margin: 1, errorCorrectionLevel: 'M' })
 }
 
 async function showGroupQr(group) {
@@ -252,9 +295,47 @@ async function toggleGroupStatus(group) {
 }
 
 function copyLink(token, format) {
-  const links = subscriptionLinks(window.location.origin, token)
-  const url = format === 'base64' ? links.base64 : format === 'singbox' ? links.singbox : format === 'list' ? links.list : links.clash
-  copyText(url)
+  copyText(currentSubUrl(token, format))
+}
+
+function copyQrLink() {
+  if (!qrModal.value.token) return
+  copyText(currentSubUrl(qrModal.value.token, qrModal.value.format))
+}
+
+function downloadExtension(format) {
+  if (format === 'base64') return 'txt'
+  if (format === 'singbox') return 'json'
+  return 'yaml'
+}
+
+async function downloadQrFile() {
+  if (!qrModal.value.token || downloading.value) return
+  downloading.value = true
+  try {
+    const format = qrModal.value.format || 'clash'
+    const url = currentSubUrl(qrModal.value.token, format)
+    const res = await fetch(url)
+    if (!res.ok) {
+      showToast(res.status === 404 ? '订阅不存在或已暂停' : '下载失败', 'error')
+      return
+    }
+    const blob = await res.blob()
+    const name = `${qrModal.value.name || 'BiaoSUB'}.${downloadExtension(format)}`
+    const href = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = href
+    link.download = name
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(href)
+    showToast('订阅文件已开始下载')
+  } catch {
+    showToast('下载失败', 'error')
+  } finally {
+    downloading.value = false
+  }
 }
 
 async function deleteGroup(id) {
@@ -271,16 +352,20 @@ async function deleteGroup(id) {
 // Sortable
 let sortableInstance = null
 async function initSortable() {
-  if (!groupListRef.value) return
+  if (sortableInstance) {
+    sortableInstance.destroy()
+    sortableInstance = null
+  }
+  if (!groupListRef.value || groupQuery.value.trim()) return
   try {
     const { default: Sortable } = await import('sortablejs')
-    if (sortableInstance) sortableInstance.destroy()
     sortableInstance = new Sortable(groupListRef.value, {
       handle: '.drag-handle',
       animation: 150,
       ghostClass: 'sortable-ghost',
       dragClass: 'sortable-drag',
       onEnd: async (evt) => {
+        if (groupQuery.value.trim()) return
         if (evt.oldIndex == null || evt.newIndex == null || evt.oldIndex === evt.newIndex) return
         const previous = store.groups.slice()
         const next = moveItem(store.groups, evt.oldIndex, evt.newIndex)
@@ -315,5 +400,6 @@ async function scrollToHighlighted() {
 
 onMounted(() => { nextTick(initSortable) })
 watch(() => store.groups.length, () => { nextTick(initSortable) })
+watch(groupQuery, () => { nextTick(initSortable) })
 watch(() => store.highlightedGroupIds.slice(), () => { scrollToHighlighted() })
 </script>

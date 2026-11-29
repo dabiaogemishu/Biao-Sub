@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
     formatBytes,
+    formatExpire,
     hasTrafficInfo,
     isRemoteStale,
     mergeTrafficInfos,
     toUserinfoHeader,
+    trafficAlert,
+    trafficBadgeClass,
     trafficSummary,
     withRefreshMeta
 } from '../functions/_lib/subscribe/traffic.js';
@@ -61,3 +64,40 @@ test('备份里的代理设置不会带上密码', () => {
     assert.equal(plan.proxy.host, '10.0.0.1');
     assert.equal(JSON.stringify(plan).includes('secret-pass'), false);
 });
+
+test('流量将尽和到期提醒会进入文案，并给出警示级别', () => {
+    const now = Date.UTC(2026, 10, 29, 8, 0, 0);
+    const soon = Math.floor((now + 3 * 24 * 60 * 60 * 1000) / 1000);
+    const later = Math.floor((now + 30 * 24 * 60 * 60 * 1000) / 1000);
+    const expired = Math.floor((now - 24 * 60 * 60 * 1000) / 1000);
+
+    const nearly = { upload: 8, download: 1, total: 10, expire: later };
+    assert.match(trafficSummary(nearly, now), /流量将尽/);
+    assert.equal(trafficAlert(nearly, now).level, 'warning');
+    assert.equal(trafficAlert(nearly, now).usageStatus, 'nearly');
+    assert.equal(trafficBadgeClass(nearly, now), 'badge-warning');
+
+    const full = { upload: 6, download: 4, total: 10, expire: later };
+    assert.match(trafficSummary(full, now), /流量已用尽/);
+    assert.doesNotMatch(trafficSummary(full, now), /流量将尽/);
+    assert.equal(trafficAlert(full, now).level, 'danger');
+    assert.equal(trafficBadgeClass(full, now), 'badge-error');
+
+    const expiring = { upload: 1, download: 1, total: 100, expire: soon };
+    assert.match(trafficSummary(expiring, now), /即将到期/);
+    assert.equal(trafficAlert(expiring, now).expireStatus, 'soon');
+    assert.equal(trafficAlert(expiring, now).level, 'warning');
+    assert.equal(formatExpire(soon, now).includes('即将到期'), true);
+
+    const gone = { upload: 1, download: 1, total: 100, expire: expired };
+    assert.match(trafficSummary(gone, now), /已过期/);
+    assert.equal(trafficAlert(gone, now).level, 'danger');
+    assert.equal(trafficBadgeClass(gone, now), 'badge-error');
+
+    const ok = { upload: 1, download: 1, total: 100, expire: later };
+    assert.equal(trafficAlert(ok, now).level, '');
+    assert.equal(trafficBadgeClass(ok, now), 'badge-ghost');
+    assert.match(trafficSummary(ok, now), /到期 2026-12-29/);
+    assert.doesNotMatch(trafficSummary(ok, now), /流量将尽|已过期|即将到期/);
+});
+

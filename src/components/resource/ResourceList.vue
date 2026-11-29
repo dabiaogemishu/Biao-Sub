@@ -78,7 +78,7 @@
                 <span v-if="r.info && r.info.nodeCount" class="badge badge-ghost badge-sm">
                   <i class="fa-solid fa-diagram-project mr-1"></i> {{ r.info.nodeCount }}个节点
                 </span>
-                <span v-if="trafficText(r)" class="badge badge-ghost badge-sm">{{ trafficText(r) }}</span>
+                <span v-if="trafficText(r)" class="badge badge-sm" :class="trafficClass(r)">{{ trafficText(r) }}</span>
                 <span v-if="refreshText(r)" class="badge badge-sm" :class="refreshFailed(r) ? 'badge-error' : 'badge-ghost'">{{ refreshText(r) }}</span>
                 <span v-if="getUADisplay(r)" class="badge badge-xs sm:badge-sm" :class="getUADisplay(r).class">
                   {{ getUADisplay(r).text }}
@@ -89,19 +89,19 @@
             </div>
             <!-- 操作按钮 -->
             <div class="flex gap-1 sm:gap-1 flex-shrink-0">
-              <button v-if="r.type === 'remote'" @click="$emit('refreshRemote', r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="重新拉取这份机场订阅的最新节点">
+              <button type="button" v-if="r.type === 'remote'" @click="$emit('refreshRemote', r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="重新拉取这份机场订阅的最新节点" aria-label="刷新这份远程订阅">
                 <i class="fa-solid fa-rotate"></i>
               </button>
-              <button v-if="r.type === 'group'" @click="openAppendGroup(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="向这个节点组追加节点链接">
+              <button type="button" v-if="r.type === 'group'" @click="openAppendGroup(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="向这个节点组追加节点链接" aria-label="向这个节点组追加节点链接">
                 <i class="fa-solid fa-plus"></i>
               </button>
-              <button @click="openPreview(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="查看、改名、排序、删除里面的节点，节点组还可以追加链接">
+              <button type="button" @click="openPreview(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="查看、改名、排序、删除里面的节点，节点组还可以追加链接" aria-label="查看这份资源里的节点">
                 <i class="fa-solid fa-eye"></i>
               </button>
-              <button @click="openEditResource(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" :data-tip="r.type === 'group' ? '改名称，或追加节点链接' : r.type === 'remote' ? '改这份远程订阅的名称' : '编辑这份资源'">
+              <button type="button" @click="openEditResource(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" :data-tip="r.type === 'group' ? '改名称，或追加节点链接' : r.type === 'remote' ? '改这份远程订阅的名称' : '编辑这份资源'" :aria-label="r.type === 'group' ? '改名称，或追加节点链接' : r.type === 'remote' ? '改这份远程订阅的名称' : '编辑这份资源'">
                 <i class="fa-solid fa-pen"></i>
               </button>
-              <button @click="deleteResource(r.id)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm text-error tooltip" data-tip="删除这份资源">
+              <button type="button" @click="deleteResource(r.id)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm text-error tooltip" data-tip="删除这份资源" aria-label="删除这份资源">
                 <i class="fa-solid fa-trash"></i>
               </button>
             </div>
@@ -133,7 +133,7 @@
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadResources, openResourcePreview } from '../../api/index.js'
-import { trafficSummary, refreshStatusText } from '../../utils/panel.js'
+import { trafficSummary, trafficBadgeClass, refreshStatusText } from '../../utils/panel.js'
 import { showToast } from '../../utils/helpers.js'
 import { API } from '../../api/config.js'
 
@@ -169,6 +169,10 @@ async function retryLoad() {
 
 function trafficText(r) {
   return trafficSummary(r?.info) || ''
+}
+
+function trafficClass(r) {
+  return trafficBadgeClass(r?.info)
 }
 
 function refreshText(r) {

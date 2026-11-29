@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { failureText, importPreviewState, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, resourceNodeCount, subscriptionLinks } from '../src/utils/panel.js';
+import { failureText, formatSqliteUtc, importPreviewState, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, resourceNodeCount, subscriptionLinks, subscriptionUrl } from '../src/utils/panel.js';
 
 test('失败响应优先用服务端错误，否则带上 HTTP 状态', () => {
     assert.equal(failureText({ success: false, error: '拉取失败' }, 502), '拉取失败');
@@ -8,12 +8,27 @@ test('失败响应优先用服务端错误，否则带上 HTTP 状态', () => {
     assert.equal(failureText(null, 0, '导入失败'), '导入失败');
 });
 
-test('订阅链接用 token，Base64 带 format', () => {
+test('Clash 按钮链接钉死 format=clash，自动识别才用不带参数的地址', () => {
     const links = subscriptionLinks('https://biaosub.pages.dev/', 'abc');
-    assert.equal(links.clash, 'https://biaosub.pages.dev/api/g/abc');
+    assert.equal(links.clash, 'https://biaosub.pages.dev/api/g/abc?format=clash');
+    assert.equal(links.auto, 'https://biaosub.pages.dev/api/g/abc');
     assert.equal(links.base64, 'https://biaosub.pages.dev/api/g/abc?format=base64');
     assert.equal(links.singbox, 'https://biaosub.pages.dev/api/g/abc?format=singbox');
     assert.equal(links.list, 'https://biaosub.pages.dev/api/g/abc?format=list');
+    assert.equal(subscriptionUrl(links, 'clash'), links.clash);
+    assert.equal(subscriptionUrl(links, 'auto'), links.auto);
+    assert.equal(subscriptionUrl(links, 'base64'), links.base64);
+    assert.equal(subscriptionUrl(links, 'singbox'), links.singbox);
+    assert.equal(subscriptionUrl(links, 'list'), links.list);
+    assert.equal(subscriptionUrl(links, undefined), links.clash);
+});
+
+test('SQLite 无时区的 UTC 时间会按本地时区显示', () => {
+    const label = formatSqliteUtc('2026-11-29 08:15:00');
+    const expected = formatSqliteUtc('2026-11-29T08:15:00Z');
+    assert.equal(label, expected);
+    assert.match(label, /2026-11-29 \d{2}:\d{2}/);
+    assert.equal(formatSqliteUtc(''), '');
 });
 
 test('拖拽按索引重排，越界时保持原顺序', () => {

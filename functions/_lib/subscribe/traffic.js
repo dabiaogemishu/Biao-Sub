@@ -48,17 +48,57 @@ export function formatBytes(bytes) {
     return `${size.toFixed(digits)} ${units[unit]}`;
 }
 
-export function formatExpire(expire, now = Date.now()) {
+export const TRAFFIC_EXPIRE_SOON_MS = 7 * 24 * 60 * 60 * 1000;
+export const TRAFFIC_NEARLY_USED_RATIO = 0.9;
+
+export function expireTimestamp(expire) {
     const ts = asNumber(expire);
-    if (!ts) return '';
-    const ms = ts > 1e12 ? ts : ts * 1000;
+    if (!ts) return 0;
+    return ts > 1e12 ? ts : ts * 1000;
+}
+
+export function formatExpire(expire, now = Date.now()) {
+    const ms = expireTimestamp(expire);
+    if (!ms) return '';
     const date = new Date(ms);
     if (Number.isNaN(date.getTime())) return '';
     const y = date.getFullYear();
     const m = String(date.getMonth() + 1).padStart(2, '0');
     const d = String(date.getDate()).padStart(2, '0');
     const label = `${y}-${m}-${d}`;
-    return ms < now ? `${label} 已过期` : label;
+    if (ms < now) return `${label} 已过期`;
+    if (ms - now <= TRAFFIC_EXPIRE_SOON_MS) return `${label} 即将到期`;
+    return `到期 ${label}`;
+}
+
+export function trafficAlert(info, now = Date.now()) {
+    if (!hasTrafficInfo(info)) {
+        return { level: '', expireStatus: '', usageStatus: '' };
+    }
+    const current = readTrafficInfo(info);
+    const used = current.upload + current.download;
+    const total = current.total;
+    const ratio = total > 0 ? used / total : 0;
+    const ms = expireTimestamp(current.expire);
+    let expireStatus = '';
+    if (ms) {
+        if (ms < now) expireStatus = 'expired';
+        else if (ms - now <= TRAFFIC_EXPIRE_SOON_MS) expireStatus = 'soon';
+    }
+    let usageStatus = '';
+    if (total > 0 && used >= total) usageStatus = 'exhausted';
+    else if (total > 0 && ratio >= TRAFFIC_NEARLY_USED_RATIO) usageStatus = 'nearly';
+    let level = '';
+    if (expireStatus === 'expired' || usageStatus === 'exhausted') level = 'danger';
+    else if (expireStatus === 'soon' || usageStatus === 'nearly') level = 'warning';
+    return { level, expireStatus, usageStatus };
+}
+
+export function trafficBadgeClass(info, now = Date.now()) {
+    const level = trafficAlert(info, now).level;
+    if (level === 'danger') return 'badge-error';
+    if (level === 'warning') return 'badge-warning';
+    return 'badge-ghost';
 }
 
 export function trafficSummary(info, now = Date.now()) {
@@ -67,9 +107,13 @@ export function trafficSummary(info, now = Date.now()) {
     const used = current.upload + current.download;
     const usedText = formatBytes(used);
     const totalText = current.total ? formatBytes(current.total) : '';
+    const usage = trafficAlert(info, now).usageStatus;
+    let usageText = totalText ? `${usedText} / ${totalText}` : `已用 ${usedText}`;
+    if (usage === 'exhausted') usageText += ' 流量已用尽';
+    else if (usage === 'nearly') usageText += ' 流量将尽';
+    const parts = [usageText];
     const expireText = formatExpire(current.expire, now);
-    const parts = [totalText ? `${usedText} / ${totalText}` : `已用 ${usedText}`];
-    if (expireText) parts.push(expireText.endsWith('已过期') ? expireText : `到期 ${expireText}`);
+    if (expireText) parts.push(expireText);
     return parts.join(' · ');
 }
 

@@ -7,7 +7,9 @@
         </div>
         <h2 class="card-title justify-center text-2xl text-adaptive-white mb-1">BiaoSUB</h2>
         <p class="text-adaptive-muted text-sm mb-6">先把节点或机场订阅放进资源池，再做成聚合组，把订阅链接复制到客户端</p>
-        <input type="password" v-model="store.loginPassword" placeholder="请输入管理密码"
+        <label class="sr-only" for="admin-password">管理密码</label>
+        <input id="admin-password" type="password" v-model="store.loginPassword" placeholder="请输入管理密码"
+          aria-label="管理密码"
           class="input input-bordered w-full bg-adaptive-input text-center text-lg tracking-widest"
           @keyup.enter="handleLogin" />
         <label class="label cursor-pointer justify-start gap-2 mt-4 px-0">

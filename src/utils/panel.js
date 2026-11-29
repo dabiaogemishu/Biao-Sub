@@ -1,8 +1,8 @@
 import { defaultProcess, normalizeProcess, processIsActive, processLabels, PROTOCOL_OPTIONS, typeLabel } from '../../functions/_lib/output/process.js'
-import { hasTrafficInfo, mergeTrafficInfos, readTrafficInfo, trafficSummary } from '../../functions/_lib/subscribe/traffic.js'
+import { hasTrafficInfo, mergeTrafficInfos, readTrafficInfo, trafficAlert, trafficBadgeClass, trafficSummary } from '../../functions/_lib/subscribe/traffic.js'
 import { joinSubscriptionText } from '../../functions/_lib/subscribe/store.js'
 
-export { defaultProcess, normalizeProcess, processIsActive, processLabels, PROTOCOL_OPTIONS, typeLabel, joinSubscriptionText, hasTrafficInfo, mergeTrafficInfos, readTrafficInfo, trafficSummary }
+export { defaultProcess, normalizeProcess, processIsActive, processLabels, PROTOCOL_OPTIONS, typeLabel, joinSubscriptionText, hasTrafficInfo, mergeTrafficInfos, readTrafficInfo, trafficAlert, trafficBadgeClass, trafficSummary }
 
 export function failureText(data, status, fallback = '请求失败') {
     const message = data && typeof data.error === 'string' ? data.error.trim() : ''
@@ -14,12 +14,29 @@ export function failureText(data, status, fallback = '请求失败') {
 export function subscriptionLinks(origin, token) {
     const base = `${String(origin || '').replace(/\/$/, '')}/api/g/${token}`
     return {
-        clash: base,
+        auto: base,
+        clash: `${base}?format=clash`,
         base64: `${base}?format=base64`,
         singbox: `${base}?format=singbox`,
         list: `${base}?format=list`
     }
 }
+
+export function subscriptionUrl(links, format) {
+    if (format === 'auto') return links.auto
+    if (format === 'base64') return links.base64
+    if (format === 'singbox') return links.singbox
+    if (format === 'list') return links.list
+    return links.clash
+}
+
+export const SUBSCRIPTION_FORMATS = [
+    { id: 'clash', label: 'Clash' },
+    { id: 'base64', label: 'Base64' },
+    { id: 'singbox', label: 'sing-box' },
+    { id: 'list', label: '节点列表' },
+    { id: 'auto', label: '自动识别' }
+]
 
 export function moveItem(list, oldIndex, newIndex) {
     const next = Array.isArray(list) ? list.slice() : []
@@ -104,6 +121,17 @@ export function formatLocalTime(value) {
     if (Number.isNaN(date.getTime())) return ''
     const pad = (n) => String(n).padStart(2, '0')
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+// SQLite datetime('now') is UTC without a zone suffix. Treat that form as UTC.
+export function formatSqliteUtc(value) {
+    const text = String(value || '').trim()
+    if (!text) return ''
+    if (/[zZ]$/.test(text) || /[+-]\d{2}:\d{2}$/.test(text)) return formatLocalTime(text)
+    if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(text)) {
+        return formatLocalTime(`${text.replace(' ', 'T')}Z`)
+    }
+    return formatLocalTime(text)
 }
 
 export function refreshStatusText(info) {
