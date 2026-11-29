@@ -8,15 +8,17 @@
       </div>
     </div>
     <div class="flex-none flex gap-1">
-      <button @click="toggleTheme" class="btn btn-circle btn-sm sm:btn-md btn-ghost tooltip tooltip-bottom"
-        :data-tip="store.theme === 'dark' ? '切换亮色' : '切换深色'">
+      <button type="button" @click="toggleTheme" class="btn btn-circle btn-sm sm:btn-md btn-ghost tooltip tooltip-bottom"
+        :data-tip="store.theme === 'dark' ? '切换亮色' : '切换深色'"
+        :title="store.theme === 'dark' ? '切换亮色' : '切换深色'"
+        :aria-label="store.theme === 'dark' ? '切换亮色' : '切换深色'">
         <i v-if="store.theme === 'dark'" class="fa-solid fa-sun text-lg text-yellow-400"></i>
         <i v-else class="fa-solid fa-moon text-lg text-adaptive-muted"></i>
       </button>
-      <button @click="$emit('openSettings')" class="btn btn-circle btn-sm sm:btn-md btn-ghost tooltip tooltip-bottom"
-        data-tip="系统设置：备份和远程订阅代理"><i class="fa-solid fa-gear text-lg"></i></button>
-      <button @click="logout" class="btn btn-circle btn-sm sm:btn-md btn-ghost text-red-400 tooltip tooltip-bottom"
-        data-tip="退出登录"><i class="fa-solid fa-power-off text-lg"></i></button>
+      <button type="button" @click="$emit('openSettings')" class="btn btn-circle btn-sm sm:btn-md btn-ghost tooltip tooltip-bottom"
+        data-tip="系统设置：备份和远程订阅代理" title="系统设置：备份和远程订阅代理" aria-label="打开系统设置"><i class="fa-solid fa-gear text-lg"></i></button>
+      <button type="button" @click="logout" class="btn btn-circle btn-sm sm:btn-md btn-ghost text-red-400 tooltip tooltip-bottom"
+        data-tip="退出登录" title="退出登录" aria-label="退出登录"><i class="fa-solid fa-power-off text-lg"></i></button>
     </div>
   </div>
 </template>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canSwapVisible, failureText, formatSqliteUtc, importPreviewState, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, resourceNodeCount, subscriptionLinks, subscriptionUrl, swapVisibleNeighbors } from '../src/utils/panel.js';
+import { canSwapVisible, failureText, formatSqliteUtc, groupNeedsAttention, importPreviewState, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, resourceNeedsAttention, resourceNodeCount, subscriptionLinks, subscriptionUrl, swapVisibleNeighbors } from '../src/utils/panel.js';
 
 test('失败响应优先用服务端错误，否则带上 HTTP 状态', () => {
     assert.equal(failureText({ success: false, error: '拉取失败' }, 502), '拉取失败');
@@ -102,3 +102,28 @@ test('筛选后上移下移只与可见项对调，隐藏项保持原位', () =>
     assert.deepEqual(swapVisibleNeighbors(list, visible, 1, -1).map(item => item.id), [1, 2, 3, 4]);
 });
 
+
+test('流量将尽、已过期或刷新失败的资源需要关注', () => {
+    const now = 1_700_000_000_000;
+    const week = 7 * 24 * 3600 * 1000;
+    assert.equal(resourceNeedsAttention({ info: { lastRefreshOk: false, lastRefreshedAt: '2026-01-01' } }, now), true);
+    assert.equal(resourceNeedsAttention({ info: { total: 100, upload: 0, download: 95 } }, now), true);
+    assert.equal(resourceNeedsAttention({ info: { expire: Math.floor((now - 1000) / 1000) } }, now), true);
+    assert.equal(resourceNeedsAttention({ info: { expire: Math.floor((now + week - 1000) / 1000) } }, now), true);
+    assert.equal(resourceNeedsAttention({ info: { total: 100, upload: 0, download: 10, expire: Math.floor((now + 30 * 24 * 3600 * 1000) / 1000) } }, now), false);
+    const resources = [
+        { id: 1, info: { lastRefreshOk: false } },
+        { id: 2, info: { total: 100, upload: 0, download: 1 } }
+    ];
+    assert.equal(groupNeedsAttention({ config: [{ subId: 1 }] }, resources, now), true);
+    assert.equal(groupNeedsAttention({ config: [{ subId: 2 }] }, resources, now), false);
+    assert.equal(groupNeedsAttention({ config: [{ subId: 9 }] }, resources, now), false);
+});
+
+test('保存后若资源不再需要关注，会离开关注筛选', () => {
+    const now = 1_700_000_000_000;
+    const healthy = [{ id: 1, name: '机场A', type: 'remote', info: { total: 100, upload: 0, download: 1 } }];
+    assert.deepEqual(nextResourceView('attention', '', healthy, now), { filter: 'remote', query: '' });
+    const tired = [{ id: 1, name: '机场A', type: 'remote', info: { lastRefreshOk: false } }];
+    assert.deepEqual(nextResourceView('attention', '机场', tired, now), { filter: 'attention', query: '机场' });
+});

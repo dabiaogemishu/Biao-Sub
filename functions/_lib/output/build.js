@@ -27,6 +27,44 @@ export function profileTitleValue(name) {
     return `base64:${encodeBase64(String(name || 'BiaoSUB'))}`;
 }
 
+export function oneLineHeaderValue(value) {
+    return String(value || '').replace(/[\r\n\u0000]+/g, ' ').trim();
+}
+
+export function profileWebPageUrl(requestUrl) {
+    try {
+        const url = new URL(String(requestUrl || ''));
+        if (url.protocol !== 'http:' && url.protocol !== 'https:') return '';
+        return url.origin;
+    } catch {
+        return '';
+    }
+}
+
+export function contentDisposition(name, extension) {
+    const ext = String(extension || 'yaml').replace(/[^A-Za-z0-9]+/g, '') || 'yaml';
+    const cleaned = oneLineHeaderValue(name) || 'BiaoSUB';
+    const ascii = cleaned.replace(/[^\x20-\x7E]/g, '').replace(/[/\\?*:<>|"]+/g, '_').trim() || 'BiaoSUB';
+    return `attachment; filename="${ascii}.${ext}"; filename*=UTF-8''${encodeURIComponent(`${cleaned}.${ext}`)}`;
+}
+
+export function yamlProfilePreamble({ title, interval, userinfo, pageUrl } = {}) {
+    const lines = [];
+    const name = oneLineHeaderValue(title) || 'BiaoSUB';
+    lines.push(`# Profile-Title: ${name}`);
+    const hours = Number(interval);
+    if (Number.isInteger(hours) && hours >= 1) lines.push(`# Profile-Update-Interval: ${hours}`);
+    const info = oneLineHeaderValue(userinfo);
+    if (info) lines.push(`# Subscription-Userinfo: ${info}`);
+    const page = oneLineHeaderValue(pageUrl);
+    if (page) lines.push(`# Profile-Web-Page-Url: ${page}`);
+    return `${lines.join('\n')}\n`;
+}
+
+export function withYamlPreamble(body, meta) {
+    return `${yamlProfilePreamble(meta)}${body || ''}`;
+}
+
 export function mergedUserinfo(subs) {
     const merged = mergeTrafficInfos((subs || []).map(row => {
         const info = row?.info;

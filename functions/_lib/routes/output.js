@@ -1,5 +1,5 @@
 import { parseJson } from '../core/model.js';
-import { profileTitleValue, profileUpdateInterval, resolveFormat } from '../output/build.js';
+import { contentDisposition, profileTitleValue, profileUpdateInterval, profileWebPageUrl, resolveFormat, withYamlPreamble } from '../output/build.js';
 import { buildGroupOutput } from '../output/render.js';
 import { GENERIC_SUBSCRIBE_ERROR } from '../safe-error.js';
 
@@ -22,12 +22,13 @@ export function registerOutputRoutes(app) {
         } catch {
             return c.text(GENERIC_SUBSCRIBE_ERROR, 500);
         }
-        const filename = encodeURIComponent(group.name || 'BiaoSUB');
         const extension = format === 'base64' ? 'txt' : format === 'singbox' ? 'json' : 'yaml';
         const interval = profileUpdateInterval(clashConfig);
-        c.header('Content-Disposition', `attachment; filename*=UTF-8''${filename}.${extension}`);
+        const pageUrl = profileWebPageUrl(c.req.url);
+        c.header('Content-Disposition', contentDisposition(group.name, extension));
         c.header('Profile-Title', profileTitleValue(group.name));
         c.header('Profile-Update-Interval', String(interval));
+        if (pageUrl) c.header('Profile-Web-Page-Url', pageUrl);
         if (built.userinfo) c.header('Subscription-Userinfo', built.userinfo);
         if (format === 'base64') {
             return c.text(built.base64 || '', 200, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -35,12 +36,13 @@ export function registerOutputRoutes(app) {
         if (format === 'singbox') {
             return c.text(built.singbox || '', 200, { 'Content-Type': 'application/json; charset=utf-8' });
         }
+        const yamlMeta = { title: group.name, interval, userinfo: built.userinfo, pageUrl };
         if (format === 'list') {
-            return c.text(built.list || '', 200, { 'Content-Type': 'text/yaml; charset=utf-8' });
+            return c.text(withYamlPreamble(built.list, yamlMeta), 200, { 'Content-Type': 'text/yaml; charset=utf-8' });
         }
         const save = c.env.DB.prepare('UPDATE groups SET cached_yaml = ? WHERE id = ?').bind(built.clash || '', group.id).run();
         if (c.executionCtx) c.executionCtx.waitUntil(save);
         else await save;
-        return c.text(built.clash || '', 200, { 'Content-Type': 'text/yaml; charset=utf-8' });
+        return c.text(withYamlPreamble(built.clash, yamlMeta), 200, { 'Content-Type': 'text/yaml; charset=utf-8' });
     });
 }

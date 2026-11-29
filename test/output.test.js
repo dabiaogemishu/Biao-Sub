@@ -5,7 +5,7 @@ import { encodeBase64, decodeBase64 } from '../functions/_lib/core/codec.js';
 import { parseUri } from '../functions/_lib/uri/index.js';
 import { parseSubscription } from '../functions/_lib/subscribe/parse.js';
 import { defaultRules } from '../src/api/config.js';
-import { chainRejection, renderClash, renderHostedSubscription, renderSubscription, resolveFormat } from '../functions/_lib/output/build.js';
+import { chainRejection, contentDisposition, profileTitleValue, profileWebPageUrl, renderClash, renderHostedSubscription, renderSubscription, resolveFormat, withYamlPreamble } from '../functions/_lib/output/build.js';
 import { buildGroupFromRows } from '../functions/_lib/output/render.js';
 
 const UUID = 'b831381d-6324-4d53-ad4f-8cda48b30811';
@@ -241,4 +241,40 @@ test('只给序号时也筛选，空 include 表示全选', () => {
     assert.deepEqual(namesOf(picked).uriNames, ['二']);
     const all = renderSubscription({ entries: [{ nodes, include: [] }], clashConfig: {} });
     assert.deepEqual(namesOf(all).clashNames, ['一', '二']);
+});
+
+
+test('下载文件名提供 ASCII 回退和 UTF-8 文件名，并去掉换行', () => {
+    const chinese = contentDisposition('家用订阅', 'yaml');
+    assert.match(chinese, /filename="BiaoSUB\.yaml"/);
+    assert.match(chinese, /filename\*=UTF-8''%E5%AE%B6%E7%94%A8%E8%AE%A2%E9%98%85\.yaml/);
+    const mixed = contentDisposition('Home 订阅', 'json');
+    assert.match(mixed, /filename="Home.json"/);
+    const dirty = contentDisposition('a\r\nTitle: ev\n.yaml', 'yaml');
+    assert.equal(dirty.includes('\r'), false);
+    assert.equal(dirty.includes('\n'), false);
+    assert.match(dirty, /filename="a Title_ ev .yaml.yaml"/);
+    assert.equal(profileWebPageUrl('https://silver-brook-8j2.pages.dev/api/g/abcd?format=clash'), 'https://silver-brook-8j2.pages.dev');
+    assert.equal(profileWebPageUrl('ftp://example.com/x'), '');
+    assert.equal(profileWebPageUrl('not a url'), '');
+});
+
+test('Clash 和节点列表可在文件头加注释，解析后节点不变', () => {
+    const built = renderSubscription({
+        entries: [{ nodes: [node('香港')], resourceName: '自建' }],
+        clashConfig: {}
+    });
+    const preamble = withYamlPreamble(built.clash, {
+        title: '家用\n组',
+        interval: 24,
+        userinfo: 'upload=1; download=2; total=3; expire=0',
+        pageUrl: 'https://example.pages.dev'
+    });
+    assert.match(preamble, /^# Profile-Title: 家用 组\n/);
+    assert.match(preamble, /# Profile-Update-Interval: 24/);
+    assert.match(preamble, /# Subscription-Userinfo: upload=1; download=2; total=3; expire=0/);
+    assert.match(preamble, /# Profile-Web-Page-Url: https:\/\/example.pages.dev/);
+    const doc = parseYaml(preamble);
+    assert.deepEqual(doc.proxies.map(proxy => proxy.name), ['香港']);
+    assert.equal(profileTitleValue('家用').startsWith('base64:'), true);
 });

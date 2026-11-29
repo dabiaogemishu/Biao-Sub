@@ -9,6 +9,9 @@
         <i class="fa-solid fa-magnifying-glass text-adaptive-muted text-xs"></i>
         <input v-model="groupQuery" type="search" class="grow bg-transparent outline-none" placeholder="搜索聚合组名称" />
       </label>
+      <button v-if="attentionCount || groupAttentionOnly" type="button" class="btn btn-sm sm:btn-md gap-2" :class="groupAttentionOnly ? 'btn-error' : 'btn-ghost border border-error/40 text-error'" @click="groupAttentionOnly = !groupAttentionOnly">
+        <i class="fa-solid fa-bell"></i> 需要关注 <span class="badge badge-xs">{{ attentionCount }}</span>
+      </button>
     </div>
     <p class="text-xs text-adaptive-muted mb-4">把资源池里已添加的节点组合成一条订阅。按客户端复制 Clash、Base64 或 sing-box 链接，粘贴进去即可。「Clash」链接已固定为完整 Clash 订阅；若希望按客户端自动选格式，请复制「自动识别」。</p>
 
@@ -97,7 +100,7 @@
 
     <!-- 空状态 -->
     <dialog class="modal" :class="{ 'modal-open': qrModal.show }">
-      <div class="modal-box glass-panel max-w-sm">
+      <div class="modal-box glass-panel max-w-lg">
         <h3 class="font-bold text-lg text-adaptive-white mb-2">订阅二维码</h3>
         <p class="text-xs text-adaptive-muted mb-3">{{ qrModal.name }} · {{ qrFormatLabel }}</p>
         <div class="flex flex-wrap gap-1 mb-3">
@@ -112,6 +115,8 @@
           <span v-else class="loading loading-spinner loading-md text-primary"></span>
         </div>
         <p class="text-xs text-adaptive-muted mt-3">二维码在本机生成，不会发到外部网站。请只给自己的客户端扫描。Clash 二维码使用固定的 format=clash 链接。</p>
+        <label class="sr-only" for="group-sub-url">订阅链接</label>
+        <input id="group-sub-url" type="text" readonly class="input input-bordered input-sm w-full mt-3 font-mono text-xs" :value="qrModal.token ? currentSubUrl(qrModal.token, qrModal.format) : ''" @focus="$event.target.select()" />
         <div class="modal-action flex-wrap">
           <button type="button" class="btn btn-sm btn-outline" @click="copyQrLink">复制链接</button>
           <button type="button" class="btn btn-sm btn-outline" :disabled="downloading" @click="downloadQrFile">{{ downloading ? '下载中...' : '下载文件' }}</button>
@@ -126,8 +131,8 @@
       <p class="text-adaptive-muted text-lg">还没有聚合组。把资源池里的节点组合起来，就能得到一条订阅链接。</p>
     </div>
     <div v-else-if="visibleGroups.length === 0" class="text-center py-12">
-      <p class="text-adaptive-muted mb-3">没有名称匹配的聚合组</p>
-      <button type="button" class="btn btn-sm btn-ghost" @click="groupQuery = ''">清除搜索</button>
+      <p class="text-adaptive-muted mb-3">没有符合条件的聚合组</p>
+      <button type="button" class="btn btn-sm btn-ghost" @click="groupQuery = ''; groupAttentionOnly = false">清除筛选</button>
     </div>
   </div>
 </template>
@@ -138,20 +143,25 @@ import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadGroups } from '../../api/index.js'
 import { revealGroups } from '../../utils/helpers.js'
 import { showToast, copyText } from '../../utils/helpers.js'
-import { moveItem, processLabels, subscriptionLinks, subscriptionUrl, withProcess, mergeTrafficInfos, trafficSummary, trafficBadgeClass, formatSqliteUtc, canSwapVisible, swapVisibleNeighbors } from '../../utils/panel.js'
+import { moveItem, processLabels, subscriptionLinks, subscriptionUrl, withProcess, mergeTrafficInfos, trafficSummary, trafficBadgeClass, formatSqliteUtc, canSwapVisible, swapVisibleNeighbors, groupNeedsAttention } from '../../utils/panel.js'
 import { API } from '../../api/config.js'
 import { defaultHeader, defaultRules } from '../../api/config.js'
 
 const store = useMainStore()
 const groupListRef = ref(null)
 const groupQuery = ref('')
+const groupAttentionOnly = ref(false)
 const downloading = ref(false)
 const qrModal = ref({ show: false, name: '', token: '', format: 'clash', dataUrl: '' })
 const qrFormatLabel = computed(() => ({ clash: 'Clash 订阅', base64: 'Base64 订阅', singbox: 'sing-box 订阅', list: '节点列表', auto: '自动识别' }[qrModal.value.format] || 'Clash 订阅'))
+const attentionCount = computed(() => store.groups.filter(group => groupNeedsAttention(group, store.resources)).length)
 const visibleGroups = computed(() => {
   const needle = groupQuery.value.trim().toLowerCase()
-  if (!needle) return store.groups
-  return store.groups.filter(group => String(group.name || '').toLowerCase().includes(needle))
+  return store.groups.filter(group => {
+    if (groupAttentionOnly.value && !groupNeedsAttention(group, store.resources)) return false
+    if (needle && !String(group.name || '').toLowerCase().includes(needle)) return false
+    return true
+  })
 })
 
 function isHighlighted(id) {
@@ -265,10 +275,11 @@ async function renderQr(token, format) {
   return QRCode.toDataURL(currentSubUrl(token, format), { width: 420, margin: 1, errorCorrectionLevel: 'M' })
 }
 
-async function showGroupQr(group) {
-  qrModal.value = { show: true, name: group.name, token: group.token, format: 'clash', dataUrl: '' }
+async function showGroupQr(group, format = 'clash') {
+  const nextFormat = format || 'clash'
+  qrModal.value = { show: true, name: group.name, token: group.token, format: nextFormat, dataUrl: '' }
   try {
-    qrModal.value.dataUrl = await renderQr(group.token, 'clash')
+    qrModal.value.dataUrl = await renderQr(group.token, nextFormat)
   } catch {
     showToast('二维码生成失败', 'error')
     qrModal.value.show = false
@@ -327,18 +338,29 @@ async function toggleGroupStatus(group) {
   }
 }
 
-function copyLink(token, format) {
-  copyText(currentSubUrl(token, format))
+async function copyLink(token, format) {
+  const url = currentSubUrl(token, format)
+  const ok = await copyText(url)
+  if (!ok) {
+    const group = store.groups.find(item => item.token === token)
+    if (group) await showGroupQr(group, format)
+  }
 }
 
-function copyQrLink() {
+async function copyQrLink() {
   if (!qrModal.value.token) return
-  copyText(currentSubUrl(qrModal.value.token, qrModal.value.format))
+  await copyText(currentSubUrl(qrModal.value.token, qrModal.value.format))
 }
 
-function downloadExtension(format) {
+function downloadExtension(format, contentType = '') {
   if (format === 'base64') return 'txt'
   if (format === 'singbox') return 'json'
+  if (format === 'auto') {
+    const type = String(contentType || '').toLowerCase()
+    if (type.includes('json')) return 'json'
+    if (type.includes('text/plain')) return 'txt'
+    return 'yaml'
+  }
   return 'yaml'
 }
 
@@ -354,7 +376,7 @@ async function downloadQrFile() {
       return
     }
     const blob = await res.blob()
-    const name = `${qrModal.value.name || 'BiaoSUB'}.${downloadExtension(format)}`
+    const name = `${qrModal.value.name || 'BiaoSUB'}.${downloadExtension(format, res.headers.get('Content-Type'))}`
     const href = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = href
@@ -389,7 +411,7 @@ async function initSortable() {
     sortableInstance.destroy()
     sortableInstance = null
   }
-  if (!groupListRef.value || groupQuery.value.trim()) return
+  if (!groupListRef.value || groupQuery.value.trim() || groupAttentionOnly.value) return
   try {
     const { default: Sortable } = await import('sortablejs')
     sortableInstance = new Sortable(groupListRef.value, {
@@ -398,7 +420,7 @@ async function initSortable() {
       ghostClass: 'sortable-ghost',
       dragClass: 'sortable-drag',
       onEnd: async (evt) => {
-        if (groupQuery.value.trim()) return
+        if (groupQuery.value.trim() || groupAttentionOnly.value) return
         if (evt.oldIndex == null || evt.newIndex == null || evt.oldIndex === evt.newIndex) return
         const previous = store.groups.slice()
         const next = moveItem(store.groups, evt.oldIndex, evt.newIndex)
@@ -434,5 +456,6 @@ async function scrollToHighlighted() {
 onMounted(() => { nextTick(initSortable) })
 watch(() => store.groups.length, () => { nextTick(initSortable) })
 watch(groupQuery, () => { nextTick(initSortable) })
+watch(groupAttentionOnly, () => { nextTick(initSortable) })
 watch(() => store.highlightedGroupIds.slice(), () => { scrollToHighlighted() })
 </script>

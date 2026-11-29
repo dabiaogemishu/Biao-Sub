@@ -42,6 +42,9 @@
       <button class="btn btn-xs gap-1" :class="store.resourceFilter === 'remote' ? 'btn-success' : 'btn-ghost border border-panel-border'" @click="store.resourceFilter = 'remote'">
         <i class="fa-solid fa-cloud-arrow-down"></i> 远程订阅 <span class="badge badge-xs">{{ store.stats.remoteCount }}</span>
       </button>
+      <button v-if="attentionCount || store.resourceFilter === 'attention'" type="button" class="btn btn-xs gap-1" :class="store.resourceFilter === 'attention' ? 'btn-error' : 'btn-ghost border border-error/40 text-error'" @click="store.resourceFilter = 'attention'">
+        <i class="fa-solid fa-bell"></i> 需要关注 <span class="badge badge-xs">{{ attentionCount }}</span>
+      </button>
     </div>
 
     <!-- 资源列表 -->
@@ -141,7 +144,7 @@
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadResources, openResourcePreview } from '../../api/index.js'
-import { trafficSummary, trafficBadgeClass, refreshStatusText, canSwapVisible, swapVisibleNeighbors, moveItem } from '../../utils/panel.js'
+import { trafficSummary, trafficBadgeClass, refreshStatusText, canSwapVisible, swapVisibleNeighbors, moveItem, resourceNeedsAttention } from '../../utils/panel.js'
 import { showToast } from '../../utils/helpers.js'
 import { API } from '../../api/config.js'
 
@@ -152,10 +155,16 @@ const remoteCount = computed(() => store.resources.filter(item => item.type === 
 
 const emit = defineEmits(['openRemote', 'refreshRemote'])
 
+const attentionCount = computed(() => store.resources.filter(item => resourceNeedsAttention(item)).length)
+
 const filteredResources = computed(() => {
   const query = String(store.resourceQuery || '').trim().toLowerCase()
   return store.resources.filter(r => {
-    if (store.resourceFilter !== 'all' && r.type !== store.resourceFilter) return false
+    if (store.resourceFilter === 'attention') {
+      if (!resourceNeedsAttention(r)) return false
+    } else if (store.resourceFilter !== 'all' && r.type !== store.resourceFilter) {
+      return false
+    }
     if (!query) return true
     return String(r.name || '').toLowerCase().includes(query)
   })

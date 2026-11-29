@@ -173,7 +173,28 @@ export function refreshStatusText(info) {
     return time ? `${time} 已更新` : ''
 }
 
-export function nextResourceView(filter, query, saved) {
+export function resourceNeedsAttention(resource, now = Date.now()) {
+    const info = resource?.info
+    if (info && info.lastRefreshOk === false) return true
+    const level = trafficAlert(info, now).level
+    return level === 'danger' || level === 'warning'
+}
+
+export function groupMemberResources(group, resources) {
+    const ids = new Set((Array.isArray(group?.config) ? group.config : []).map(item => String(item?.subId)))
+    return (Array.isArray(resources) ? resources : []).filter(item => ids.has(String(item.id)))
+}
+
+export function groupNeedsAttention(group, resources, now = Date.now()) {
+    const members = groupMemberResources(group, resources)
+    if (members.some(item => resourceNeedsAttention(item, now))) return true
+    const merged = mergeTrafficInfos(members.map(item => item.info))
+    if (!merged) return false
+    const level = trafficAlert(merged, now).level
+    return level === 'danger' || level === 'warning'
+}
+
+export function nextResourceView(filter, query, saved, now = Date.now()) {
     const rows = (Array.isArray(saved) ? saved : []).filter(row => row && (row.id != null || row.type || row.name))
     const currentFilter = filter || 'all'
     const currentQuery = String(query || '')
@@ -181,7 +202,11 @@ export function nextResourceView(filter, query, saved) {
     let nextFilter = currentFilter
     if (rows.length) {
         const types = [...new Set(rows.map(row => row.type).filter(Boolean))]
-        if (currentFilter !== 'all' && rows.some(row => row.type && row.type !== currentFilter)) {
+        if (currentFilter === 'attention') {
+            if (!rows.some(row => resourceNeedsAttention(row, now))) {
+                nextFilter = types.length === 1 ? types[0] : 'all'
+            }
+        } else if (currentFilter !== 'all' && rows.some(row => row.type && row.type !== currentFilter)) {
             nextFilter = types.length === 1 ? types[0] : 'all'
         }
     }

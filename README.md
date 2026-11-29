@@ -59,7 +59,7 @@ https://<PROJECT_NAME>.pages.dev/api/g/<group-token>?format=list       只有 pr
 https://<PROJECT_NAME>.pages.dev/api/g/<group-token>                   不带 format 时按客户端识别（面板「自动识别」按钮复制这个）
 ```
 
-面板上标成「Clash」的复制按钮和二维码会带上 `?format=clash`，这样无论哪个客户端来拉取，都会得到完整 Clash 订阅，而不会被识别成 Base64 或 sing-box。`format=yaml` 与 `format=clash` 相同。`format=v2ray` / `uri` 等同 Base64，`format=sing-box` / `sb` 等同 sing-box，`format=provider` 等同节点列表。没有 `format` 时，User-Agent 含 sing-box 会返回出站 JSON，含 v2rayN / v2rayNG / v2rayU 会返回 Base64，其余默认 Clash。四种输出使用同一套筛选、处理和重名规则。重名会变成 `香港`、`香港 1`。sing-box 会跳过 SSR 和 SOCKS4；链式代理只出现在完整 Clash 订阅里。
+面板上标成「Clash」的复制按钮和二维码会带上 `?format=clash`，这样无论哪个客户端来拉取，都会得到完整 Clash 订阅，而不会被识别成 Base64 或 sing-box。`format=yaml` 与 `format=clash` 相同。`format=v2ray` / `uri` 等同 Base64，`format=sing-box` / `sb` 等同 sing-box，`format=provider` 等同节点列表。没有 `format` 时，User-Agent 含 sing-box 会返回出站 JSON，含 v2rayN / v2rayNG / v2rayU 会返回 Base64，其余默认 Clash。四种输出使用同一套筛选、处理和重名规则。重名会变成 `香港`、`香港 1`。sing-box 会跳过 SSR 和 SOCKS4；链式代理只出现在完整 Clash 订阅里。订阅响应还会带上 `Profile-Title`、`Profile-Update-Interval`、`Subscription-Userinfo`，以及指向面板首页的 `Profile-Web-Page-Url`。下载文件名同时提供 ASCII 和 UTF-8 两种写法。Clash 与节点列表的正文开头会用注释写下这些信息，方便不经客户端直接打开文件时对照；Base64 和 sing-box JSON 不会加注释，以免破坏格式。
 
 管理接口要先登录。服务端用 `ADMIN_PASSWORD` 签发 12 小时的会话令牌。默认只放在 `sessionStorage`，关掉标签页就退出。登录时若勾选「在这个浏览器记住登录」，会话会放在 `localStorage`，同一浏览器 12 小时内不用再输入。系统设置里可以作废全部登录会话。`/api/g/<group-token>` 不需要管理登录。
 

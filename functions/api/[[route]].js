@@ -12,6 +12,7 @@ import { registerRemoteRoutes } from '../_lib/routes/remote.js';
 import { registerSubRoutes } from '../_lib/routes/subscription.js';
 import { registerTemplateRoutes } from '../_lib/routes/template.js';
 import { GENERIC_SERVER_ERROR } from '../_lib/safe-error.js';
+import { applySecurityHeaders } from '../_lib/security-headers.js';
 
 const app = new Hono().basePath('/api');
 let migrationDone = false;
@@ -29,6 +30,7 @@ app.use('/*', async (c, next) => {
         migrationDone = true;
     }
     await next();
+    applySecurityHeaders(c.res.headers);
 });
 
 app.use('/*', async (c, next) => {

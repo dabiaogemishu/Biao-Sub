@@ -39,14 +39,44 @@ export function revealGroups(ids) {
     setHighlight('groups', ids)
 }
 
-// 复制到剪贴板
+export async function writeClipboardText(text, deps = {}) {
+    const value = String(text ?? '')
+    const clipboard = deps.clipboard || (typeof navigator !== 'undefined' ? navigator.clipboard : null)
+    if (clipboard?.writeText) {
+        await clipboard.writeText(value)
+        return true
+    }
+    const doc = deps.document || (typeof document !== 'undefined' ? document : null)
+    const exec = deps.execCommand || (doc?.execCommand ? doc.execCommand.bind(doc) : null)
+    if (!doc?.body || !exec) return false
+    const el = doc.createElement('textarea')
+    el.value = value
+    el.setAttribute('readonly', '')
+    el.style.position = 'fixed'
+    el.style.left = '-9999px'
+    doc.body.appendChild(el)
+    el.select()
+    const ok = exec('copy')
+    el.remove()
+    return Boolean(ok)
+}
+
+// 复制到剪贴板。系统剪贴板不可用时改用选中文本的方式，仍失败则提示手动复制。
 export async function copyText(text) {
     try {
-        await navigator.clipboard.writeText(text)
-        showToast('已复制，可以直接粘贴')
-    } catch (e) {
-        showToast('复制失败', 'error')
-    }
+        if (await writeClipboardText(text)) {
+            showToast('已复制，可以直接粘贴')
+            return true
+        }
+    } catch { /* 再试一次后备方案 */ }
+    try {
+        if (await writeClipboardText(text, { clipboard: null })) {
+            showToast('已复制，可以直接粘贴')
+            return true
+        }
+    } catch { /* 交给手动复制 */ }
+    showToast('复制失败，请选中链接后手动复制', 'error')
+    return false
 }
 
 // 进度条颜色

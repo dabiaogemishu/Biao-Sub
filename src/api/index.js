@@ -55,7 +55,8 @@ export async function authFetch(url, options = {}) {
         store.isLoggedIn = false
         writeSession('')
         clearPanelState(store)
-        throw new Error(data.error || '未登录或会话已过期')
+        setTimeout(() => showToast('登录已过期，请重新登录', 'error'), 0)
+        throw new Error(data.error || '登录已过期，请重新登录')
     }
     if (!res.ok) {
         data.success = false
