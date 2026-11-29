@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canSwapVisible, failureText, formatSqliteUtc, groupNeedsAttention, importPreviewState, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, resourceNeedsAttention, resourceNodeCount, subscriptionLinks, subscriptionUrl, swapVisibleNeighbors } from '../src/utils/panel.js';
+import { canSwapVisible, failureText, formatSqliteUtc, groupCountLabel, groupNeedsAttention, groupsUsingResource, importPreviewState, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, resourceDeleteConfirmText, resourceNeedsAttention, resourceNodeCount, resourceUsageLabel, resourceUsageTitle, subscriptionLinks, subscriptionUrl, swapVisibleNeighbors } from '../src/utils/panel.js';
 
 test('失败响应优先用服务端错误，否则带上 HTTP 状态', () => {
     assert.equal(failureText({ success: false, error: '拉取失败' }, 502), '拉取失败');
@@ -126,4 +126,31 @@ test('保存后若资源不再需要关注，会离开关注筛选', () => {
     assert.deepEqual(nextResourceView('attention', '', healthy, now), { filter: 'remote', query: '' });
     const tired = [{ id: 1, name: '机场A', type: 'remote', info: { lastRefreshOk: false } }];
     assert.deepEqual(nextResourceView('attention', '机场', tired, now), { filter: 'attention', query: '机场' });
+});
+
+test('能找出资源被哪些聚合组使用，删除确认会列出名称', () => {
+    const groups = [
+        { id: 1, name: '家用', config: [{ subId: 8 }, { subId: 9 }] },
+        { id: 2, name: '备用', config: [{ subId: 8 }] },
+        { id: 3, name: '空组', config: [] }
+    ];
+    assert.deepEqual(groupsUsingResource(8, groups).map(item => item.name), ['家用', '备用']);
+    assert.equal(resourceUsageLabel(8, groups), '用于 2 个聚合组');
+    assert.equal(resourceUsageTitle(8, groups), '家用、备用');
+    assert.equal(resourceUsageLabel(9, groups), '用于「家用」');
+    assert.equal(resourceUsageLabel(99, groups), '');
+    assert.equal(resourceDeleteConfirmText(8, groups), '确定删除这个资源？会从「家用」、「备用」中同时移除。');
+    assert.equal(resourceDeleteConfirmText(99, groups), '确定删除这个资源？没有聚合组正在使用它。');
+    assert.equal(resourceDeleteConfirmText([8, 9], groups), '确定删除选中的 2 个资源？会从「家用」、「备用」中同时移除。');
+    assert.equal(resourceDeleteConfirmText([4, 5], groups), '确定删除选中的 2 个资源？没有聚合组正在使用它们。');
+    const many = [1, 2, 3, 4].map(id => ({ id, name: `组${id}`, config: [{ subId: 8 }] }));
+    assert.match(resourceDeleteConfirmText(8, many), /等 4 个聚合组/);
+});
+
+test('聚合组卡片优先展示已缓存的处理后节点数', () => {
+    assert.equal(groupCountLabel({ config: [{ subId: 1 }, { subId: 2 }] }), '2个资源');
+    assert.equal(groupCountLabel({ config: [{ subId: 1 }, { subId: 2 }], output_node_count: 12 }), '12个节点 · 2个资源');
+    assert.equal(groupCountLabel({ config: [], output_node_count: 0 }), '0个节点');
+    assert.equal(groupCountLabel({ clash_config: { mode: 'raw' } }), '托管 YAML');
+    assert.equal(groupCountLabel({ clash_config: { mode: 'raw' }, output_node_count: 3 }), '托管 YAML · 3个节点');
 });

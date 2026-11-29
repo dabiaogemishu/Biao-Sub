@@ -216,3 +216,53 @@ export function nextResourceView(filter, query, saved, now = Date.now()) {
     }
     return { filter: nextFilter, query: nextQuery }
 }
+
+
+export function groupsUsingResource(resourceId, groups) {
+    const id = String(resourceId)
+    return (Array.isArray(groups) ? groups : []).filter(group =>
+        (Array.isArray(group?.config) ? group.config : []).some(item => String(item?.subId) === id)
+    )
+}
+
+export function resourceUsageLabel(resourceId, groups) {
+    const used = groupsUsingResource(resourceId, groups)
+    if (!used.length) return ''
+    if (used.length === 1) return `用于「${used[0].name || '未命名聚合'}」`
+    return `用于 ${used.length} 个聚合组`
+}
+
+export function resourceUsageTitle(resourceId, groups) {
+    return groupsUsingResource(resourceId, groups).map(group => group.name || '未命名聚合').join('、')
+}
+
+export function resourceDeleteConfirmText(resourceIds, groups) {
+    const ids = [...new Set((Array.isArray(resourceIds) ? resourceIds : [resourceIds]).map(value => String(value)).filter(id => id && id !== 'undefined' && id !== 'null'))]
+    const names = []
+    const seen = new Set()
+    for (const id of ids) {
+        for (const group of groupsUsingResource(id, groups)) {
+            const key = String(group.id ?? group.name)
+            if (seen.has(key)) continue
+            seen.add(key)
+            names.push(group.name || '未命名聚合')
+        }
+    }
+    const target = ids.length > 1 ? `选中的 ${ids.length} 个资源` : '这个资源'
+    if (!names.length) return `确定删除${target}？没有聚合组正在使用${ids.length > 1 ? '它们' : '它'}。`
+    const listed = names.length <= 3
+        ? names.map(name => `「${name}」`).join('、')
+        : `${names.slice(0, 3).map(name => `「${name}」`).join('、')} 等 ${names.length} 个聚合组`
+    return `确定删除${target}？会从${listed}中同时移除。`
+}
+
+export function groupCountLabel(group) {
+    const resources = Array.isArray(group?.config) ? group.config.length : 0
+    const mode = typeof group?.clash_config === 'string' ? (() => { try { return JSON.parse(group.clash_config)?.mode } catch { return '' } })() : group?.clash_config?.mode
+    const raw = mode === 'raw'
+    const hasCount = group?.output_node_count != null && group?.output_node_count !== '' && Number.isFinite(Number(group.output_node_count))
+    const count = hasCount ? Number(group.output_node_count) : null
+    if (raw) return hasCount ? `托管 YAML · ${count}个节点` : '托管 YAML'
+    if (hasCount) return resources ? `${count}个节点 · ${resources}个资源` : `${count}个节点`
+    return `${resources}个资源`
+}

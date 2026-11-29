@@ -89,6 +89,9 @@
                 <span v-if="r.info && r.info.nodeCount" class="badge badge-ghost badge-sm">
                   <i class="fa-solid fa-diagram-project mr-1"></i> {{ r.info.nodeCount }}个节点
                 </span>
+                <span v-if="resourceUsageLabel(r.id, store.groups)" class="badge badge-ghost badge-sm" :title="resourceUsageTitle(r.id, store.groups)">
+                  <i class="fa-solid fa-layer-group mr-1"></i> {{ resourceUsageLabel(r.id, store.groups) }}
+                </span>
                 <span v-if="trafficText(r)" class="badge badge-sm" :class="trafficClass(r)">{{ trafficText(r) }}</span>
                 <span v-if="refreshText(r)" class="badge badge-sm" :class="refreshFailed(r) ? 'badge-error' : 'badge-ghost'">{{ refreshText(r) }}</span>
                 <span v-if="getUADisplay(r)" class="badge badge-xs sm:badge-sm" :class="getUADisplay(r).class">
@@ -143,8 +146,8 @@
 <script setup>
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useMainStore } from '../../stores/main.js'
-import { authFetch, loadResources, openResourcePreview } from '../../api/index.js'
-import { trafficSummary, trafficBadgeClass, refreshStatusText, canSwapVisible, swapVisibleNeighbors, moveItem, resourceNeedsAttention } from '../../utils/panel.js'
+import { authFetch, loadGroups, loadResources, openResourcePreview } from '../../api/index.js'
+import { trafficSummary, trafficBadgeClass, refreshStatusText, canSwapVisible, swapVisibleNeighbors, moveItem, resourceNeedsAttention, resourceUsageLabel, resourceUsageTitle, resourceDeleteConfirmText } from '../../utils/panel.js'
 import { showToast } from '../../utils/helpers.js'
 import { API } from '../../api/config.js'
 
@@ -239,7 +242,7 @@ async function refreshAllRemotes() {
       showToast(res.error || '刷新失败', 'error')
       return
     }
-    await loadResources()
+    await Promise.all([loadResources(), loadGroups()])
     const fail = Number(res.fail || 0)
     const ok = Number(res.ok || 0)
     if (fail && ok) showToast(`已刷新 ${ok} 条，失败 ${fail} 条`, 'error')
@@ -311,18 +314,18 @@ function selectAll() {
 }
 
 async function deleteResource(id) {
-  if (!confirm('确定删除这个资源？引用它的聚合组也会同时去掉这份资源。')) return
+  if (!confirm(resourceDeleteConfirmText(id, store.groups))) return
   try {
     const res = await authFetch(`${API}/subs/${id}`, { method: 'DELETE' })
     if (!res.success) { showToast(res.error || '删除失败', 'error'); return }
     store.resources = store.resources.filter(item => String(item.id) !== String(id))
     showToast('已删除')
-    await loadResources()
+    await Promise.all([loadResources(), loadGroups()])
   } catch (e) { showToast('删除失败', 'error') }
 }
 
 async function batchDelete() {
-  if (!confirm(`确定删除选中的 ${store.selectedResources.length} 个资源？引用它们的聚合组也会同时去掉这些资源。`)) return
+  if (!confirm(resourceDeleteConfirmText(store.selectedResources, store.groups))) return
   const ids = store.selectedResources.map(id => String(id))
   try {
     const res = await authFetch(`${API}/subs/delete`, { method: 'POST', body: { ids: store.selectedResources } })
@@ -331,7 +334,7 @@ async function batchDelete() {
     store.selectedResources = []
     store.batchMode = false
     showToast('已删除选中的资源')
-    await loadResources()
+    await Promise.all([loadResources(), loadGroups()])
   } catch (e) { showToast('删除失败', 'error') }
 }
 

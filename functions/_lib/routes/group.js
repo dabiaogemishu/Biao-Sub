@@ -1,7 +1,7 @@
 import { generateToken } from '../core/token.js';
 import { parseJson } from '../core/model.js';
 import { prepareGroupWrite } from '../groups/membership.js';
-import { buildGroupOutput, chainProblem, previewGroupConfig } from '../output/render.js';
+import { buildGroupOutput, chainProblem, previewGroupConfig, saveGroupCache } from '../output/render.js';
 
 const EMPTY_CLASH = { mode: 'generate', header: '', groups: [], rules: '', resources: [], raw_yaml: '' };
 
@@ -32,7 +32,7 @@ export function registerGroupRoutes(app) {
         ).bind(body.name || '未命名聚合', token, JSON.stringify(config), JSON.stringify(clashConfig)).run();
         const row = await c.env.DB.prepare('SELECT * FROM groups WHERE token = ?').bind(token).first();
         const built = await buildGroupOutput(c.env.DB, row);
-        await c.env.DB.prepare('UPDATE groups SET cached_yaml = ? WHERE token = ?').bind(built.clash || '', token).run();
+        await saveGroupCache(c.env.DB, built, { token });
         return c.json({
             success: true,
             token,
@@ -73,7 +73,7 @@ export function registerGroupRoutes(app) {
         const row = await c.env.DB.prepare('SELECT * FROM groups WHERE id = ?').bind(id).first();
         if (row && (prepared.changed || body.refresh_token)) {
             const built = await buildGroupOutput(c.env.DB, row);
-            await c.env.DB.prepare('UPDATE groups SET cached_yaml = ? WHERE id = ?').bind(built.clash || '', id).run();
+            await saveGroupCache(c.env.DB, built, { id });
         }
         if (body.refresh_token) {
             return c.json({

@@ -44,7 +44,7 @@
               <div class="flex items-center gap-2 flex-wrap">
                 <h3 class="font-bold text-adaptive-white text-sm sm:text-base truncate max-w-[200px] sm:max-w-none">{{ g.name }}</h3>
                 <span class="badge badge-accent badge-sm">
-                  {{ isRawMode(g) ? '托管 YAML' : `${(g.config || []).length}个资源` }}
+                  {{ groupCountLabel(g) }}
                 </span>
                 <span v-if="isPaused(g)" class="badge badge-warning badge-sm">已暂停</span>
                 <span v-for="label in processBadges(g)" :key="label" class="badge badge-outline badge-sm">{{ label }}</span>
@@ -143,7 +143,7 @@ import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadGroups } from '../../api/index.js'
 import { revealGroups } from '../../utils/helpers.js'
 import { showToast, copyText } from '../../utils/helpers.js'
-import { moveItem, processLabels, subscriptionLinks, subscriptionUrl, withProcess, mergeTrafficInfos, trafficSummary, trafficBadgeClass, formatSqliteUtc, canSwapVisible, swapVisibleNeighbors, groupNeedsAttention } from '../../utils/panel.js'
+import { moveItem, processLabels, subscriptionLinks, subscriptionUrl, withProcess, mergeTrafficInfos, trafficSummary, trafficBadgeClass, formatSqliteUtc, canSwapVisible, swapVisibleNeighbors, groupNeedsAttention, groupCountLabel } from '../../utils/panel.js'
 import { API } from '../../api/config.js'
 import { defaultHeader, defaultRules } from '../../api/config.js'
 
@@ -170,13 +170,6 @@ function isHighlighted(id) {
 
 function hasChain(group) {
   return (group.config || []).some(item => item?.dialerProxy?.enabled)
-}
-
-function isRawMode(g) {
-  try {
-    const cc = typeof g.clash_config === 'string' ? JSON.parse(g.clash_config) : g.clash_config
-    return cc && cc.mode === 'raw'
-  } catch (e) { return false }
 }
 
 function openAddGroup() {

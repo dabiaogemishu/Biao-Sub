@@ -28,6 +28,7 @@ import { useMainStore } from '../../stores/main.js'
 import { showToast } from '../../utils/helpers.js'
 import { writeSession } from '../../api/index.js'
 import { clearPanelState } from '../../utils/session.js'
+import { applyDocumentTheme } from '../../utils/theme.js'
 
 const store = useMainStore()
 
@@ -35,7 +36,7 @@ defineEmits(['openSettings'])
 
 function toggleTheme() {
   store.theme = store.theme === 'dark' ? 'light' : 'dark'
-  document.documentElement.setAttribute('data-theme', store.theme)
+  applyDocumentTheme(store.theme)
   localStorage.setItem('theme', store.theme)
 }
 

@@ -35,13 +35,19 @@ function createDb(subs) {
                                 return { success: true };
                             }
                             if (sql.startsWith('UPDATE groups SET cached_yaml') && sql.includes('WHERE token')) {
-                                const row = rows.find(item => item.token === args[1]);
-                                if (row) row.cached_yaml = args[0];
+                                const row = rows.find(item => item.token === args[args.length - 1]);
+                                if (row) {
+                                    row.cached_yaml = args[0];
+                                    if (args.length > 2) row.output_node_count = args[1];
+                                }
                                 return { success: true };
                             }
                             if (sql.startsWith('UPDATE groups SET cached_yaml')) {
-                                const row = rows.find(item => String(item.id) === String(args[1]));
-                                if (row) row.cached_yaml = args[0];
+                                const row = rows.find(item => String(item.id) === String(args[args.length - 1]));
+                                if (row) {
+                                    row.cached_yaml = args[0];
+                                    if (args.length > 2) row.output_node_count = args[1];
+                                }
                                 return { success: true };
                             }
                             if (sql.startsWith('UPDATE groups SET')) {
@@ -105,6 +111,7 @@ test('保存把 resources 对齐到 config，空白组写入最小 Proxy', async
     assert.deepEqual(stored.resources, [{ subId: 1, dialerProxy: { enabled: false, group: '' } }]);
     assert.equal(stored.groups[0].name, 'Proxy');
     assert.equal(stored.rules, 'MATCH,Proxy');
+    assert.equal(db.rows[0].output_node_count, 1);
 });
 
 test('刷新 TOKEN 的响应带上新 token', async () => {

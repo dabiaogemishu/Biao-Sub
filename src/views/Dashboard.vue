@@ -20,7 +20,7 @@
 
 <script setup>
 import { useMainStore } from '../stores/main.js'
-import { authFetch, loadResources, openResourcePreview } from '../api/index.js'
+import { authFetch, loadGroups, loadResources, openResourcePreview } from '../api/index.js'
 import { revealResources, showToast } from '../utils/helpers.js'
 import { API } from '../api/config.js'
 import StatsCards from '../components/resource/StatsCards.vue'
@@ -48,7 +48,7 @@ async function handleRefreshRemote(resource) {
     const res = await authFetch(`${API}/remote/refresh/${resource.id}`, { method: 'POST' })
     if (res.success) {
       showToast(`已更新，共 ${res.data.nodeCount} 个节点`)
-      await loadResources()
+      await Promise.all([loadResources(), loadGroups()])
       revealResources([resource])
     } else {
       showToast(res.error || '重新拉取失败', 'error')

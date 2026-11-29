@@ -1,6 +1,6 @@
 import { parseJson } from '../core/model.js';
 import { contentDisposition, profileTitleValue, profileUpdateInterval, profileWebPageUrl, resolveFormat, withYamlPreamble } from '../output/build.js';
-import { buildGroupOutput } from '../output/render.js';
+import { buildGroupOutput, saveGroupCache } from '../output/render.js';
 import { GENERIC_SUBSCRIBE_ERROR } from '../safe-error.js';
 
 export function registerOutputRoutes(app) {
@@ -40,7 +40,7 @@ export function registerOutputRoutes(app) {
         if (format === 'list') {
             return c.text(withYamlPreamble(built.list, yamlMeta), 200, { 'Content-Type': 'text/yaml; charset=utf-8' });
         }
-        const save = c.env.DB.prepare('UPDATE groups SET cached_yaml = ? WHERE id = ?').bind(built.clash || '', group.id).run();
+        const save = saveGroupCache(c.env.DB, built, { id: group.id });
         if (c.executionCtx) c.executionCtx.waitUntil(save);
         else await save;
         return c.text(withYamlPreamble(built.clash, yamlMeta), 200, { 'Content-Type': 'text/yaml; charset=utf-8' });

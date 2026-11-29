@@ -88,6 +88,23 @@ export async function previewGroupConfig(db, config, clashConfig) {
     };
 }
 
+export function outputNodeCount(built) {
+    return Array.isArray(built?.nodes) ? built.nodes.length : 0;
+}
+
+export function saveGroupCache(db, built, key) {
+    const yaml = built?.clash || '';
+    const count = outputNodeCount(built);
+    if (key?.token) {
+        return db.prepare('UPDATE groups SET cached_yaml = ?, output_node_count = ? WHERE token = ?')
+            .bind(yaml, count, key.token)
+            .run();
+    }
+    return db.prepare('UPDATE groups SET cached_yaml = ?, output_node_count = ? WHERE id = ?')
+        .bind(yaml, count, key.id)
+        .run();
+}
+
 export async function rebuildCachesFor(db, resourceIds) {
     const wanted = new Set((resourceIds || []).map(id => String(id)));
     const { results } = await db.prepare('SELECT id, config, clash_config FROM groups WHERE status = 1').all();
@@ -96,6 +113,6 @@ export async function rebuildCachesFor(db, resourceIds) {
         const used = !wanted.size || config.some(item => wanted.has(String(item.subId)));
         if (!used) continue;
         const built = await buildGroupOutput(db, row, { refreshStale: false });
-        await db.prepare('UPDATE groups SET cached_yaml = ? WHERE id = ?').bind(built.clash || '', row.id).run();
+        await saveGroupCache(db, built, { id: row.id });
     }
 }

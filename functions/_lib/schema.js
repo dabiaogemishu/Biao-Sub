@@ -20,6 +20,7 @@ export const CREATE_TABLES = [
         config TEXT,
         clash_config TEXT,
         cached_yaml TEXT,
+        output_node_count INTEGER,
         access_count INTEGER DEFAULT 0,
         last_accessed TEXT,
         status INTEGER DEFAULT 1,
@@ -56,5 +57,6 @@ export const ALTER_TABLES = [
     'ALTER TABLE groups ADD COLUMN access_count INTEGER DEFAULT 0',
     'ALTER TABLE groups ADD COLUMN last_accessed TEXT',
     'ALTER TABLE subscriptions ADD COLUMN sort_order INTEGER DEFAULT 0',
-    'ALTER TABLE groups ADD COLUMN sort_order INTEGER DEFAULT 0'
+    'ALTER TABLE groups ADD COLUMN sort_order INTEGER DEFAULT 0',
+    'ALTER TABLE groups ADD COLUMN output_node_count INTEGER'
 ];

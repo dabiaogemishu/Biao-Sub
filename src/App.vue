@@ -32,6 +32,7 @@ import { useMainStore } from './stores/main.js'
 import { loadResources, loadGroups, loadTemplates, authFetch, readSession, writeSession } from './api/index.js'
 import { clearPanelState, listsLoadedSuccessfully } from './utils/session.js'
 import { API } from './api/config.js'
+import { applyDocumentTheme } from './utils/theme.js'
 
 // Layout
 import LoginOverlay from './components/layout/LoginOverlay.vue'
@@ -58,7 +59,7 @@ onMounted(async () => {
   // 初始化主题
   const savedTheme = localStorage.getItem('theme') || 'dark'
   store.theme = savedTheme
-  document.documentElement.setAttribute('data-theme', savedTheme)
+  applyDocumentTheme(savedTheme)
 
   // 只恢复本次标签页的会话。旧版本把明文密码放在 localStorage，这里直接清掉。
   localStorage.removeItem('auth_token')
