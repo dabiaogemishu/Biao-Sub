@@ -12,6 +12,9 @@
       <button class="btn btn-secondary btn-sm sm:btn-md gap-2 shadow-lg tooltip tooltip-bottom" data-tip="填写机场订阅地址，在线拉取节点" @click="$emit('openRemote')">
         <i class="fa-solid fa-globe"></i> 远程订阅
       </button>
+      <button v-if="remoteCount" class="btn btn-sm sm:btn-md gap-2 btn-outline" :disabled="refreshingAll" @click="refreshAllRemotes">
+        <i class="fa-solid fa-rotate"></i> {{ refreshingAll ? '正在刷新...' : '刷新全部远程订阅' }}
+      </button>
       <button class="btn btn-sm sm:btn-md gap-2" :class="store.batchMode ? 'btn-warning' : 'btn-ghost'" @click="toggleBatch">
         <i class="fa-solid fa-check-double"></i> {{ store.batchMode ? '退出批量' : '批量操作' }}
       </button>
@@ -75,6 +78,8 @@
                 <span v-if="r.info && r.info.nodeCount" class="badge badge-ghost badge-sm">
                   <i class="fa-solid fa-diagram-project mr-1"></i> {{ r.info.nodeCount }}个节点
                 </span>
+                <span v-if="trafficText(r)" class="badge badge-ghost badge-sm">{{ trafficText(r) }}</span>
+                <span v-if="refreshText(r)" class="badge badge-sm" :class="refreshFailed(r) ? 'badge-error' : 'badge-ghost'">{{ refreshText(r) }}</span>
                 <span v-if="getUADisplay(r)" class="badge badge-xs sm:badge-sm" :class="getUADisplay(r).class">
                   {{ getUADisplay(r).text }}
                 </span>
@@ -132,11 +137,14 @@
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadResources, openResourcePreview } from '../../api/index.js'
+import { trafficSummary, refreshStatusText } from '../../utils/panel.js'
 import { showToast } from '../../utils/helpers.js'
 import { API } from '../../api/config.js'
 
 const store = useMainStore()
 const resourceListRef = ref(null)
+const refreshingAll = ref(false)
+const remoteCount = computed(() => store.resources.filter(item => item.type === 'remote').length)
 
 const emit = defineEmits(['openRemote', 'refreshRemote'])
 
@@ -161,6 +169,41 @@ function clearViewFilters() {
 async function retryLoad() {
   store.resourcesReady = false
   await loadResources()
+}
+
+function trafficText(r) {
+  return trafficSummary(r?.info) || ''
+}
+
+function refreshText(r) {
+  if (r.type !== 'remote') return ''
+  return refreshStatusText(r.info)
+}
+
+function refreshFailed(r) {
+  return r?.info && r.info.lastRefreshOk === false
+}
+
+async function refreshAllRemotes() {
+  if (!remoteCount.value || refreshingAll.value) return
+  refreshingAll.value = true
+  try {
+    const res = await authFetch(`${API}/remote/refresh-all`, { method: 'POST', body: {} })
+    if (!res.success) {
+      showToast(res.error || '刷新失败', 'error')
+      return
+    }
+    await loadResources()
+    const fail = Number(res.fail || 0)
+    const ok = Number(res.ok || 0)
+    if (fail && ok) showToast(`已刷新 ${ok} 条，失败 ${fail} 条`, 'error')
+    else if (fail) showToast(`刷新失败 ${fail} 条，已保留原来的节点`, 'error')
+    else showToast(ok ? `已刷新 ${ok} 条远程订阅` : '没有需要刷新的远程订阅')
+  } catch {
+    showToast('刷新失败', 'error')
+  } finally {
+    refreshingAll.value = false
+  }
 }
 
 function getUADisplay(r) {

@@ -1,7 +1,7 @@
 import { generateToken } from '../core/token.js';
 import { parseJson } from '../core/model.js';
 import { prepareGroupWrite } from '../groups/membership.js';
-import { buildGroupOutput, chainProblem } from '../output/render.js';
+import { buildGroupOutput, chainProblem, previewGroupConfig } from '../output/render.js';
 
 const EMPTY_CLASH = { mode: 'generate', header: '', groups: [], rules: '', resources: [], raw_yaml: '' };
 
@@ -97,5 +97,20 @@ export function registerGroupRoutes(app) {
         const stmt = c.env.DB.prepare('UPDATE groups SET sort_order = ? WHERE id = ?');
         await c.env.DB.batch(order.map((id, index) => stmt.bind(index, id)));
         return c.json({ success: true });
+    });
+
+    app.post('/groups/preview', async (c) => {
+        const body = await c.req.json().catch(() => ({}));
+        const prepared = prepareGroupWrite(null, {
+            config: body.config || [],
+            clash_config: body.clash_config || EMPTY_CLASH
+        });
+        if (prepared.error) return c.json({ success: false, error: prepared.error }, 400);
+        try {
+            const data = await previewGroupConfig(c.env.DB, prepared.config, prepared.clashConfig);
+            return c.json({ success: true, data });
+        } catch {
+            return c.json({ success: false, error: '预览失败' }, 500);
+        }
     });
 }

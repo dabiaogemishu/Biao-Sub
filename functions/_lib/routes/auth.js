@@ -1,4 +1,5 @@
 import { passwordMatches, signSession } from '../auth.js';
+import { bumpSessionVersion, loadSessionVersion } from '../session-store.js';
 import {
     LOGIN_LOCKED_MESSAGE,
     LOGIN_PASSWORD_ERROR,
@@ -23,7 +24,13 @@ export function registerAuthRoutes(app) {
             return c.json({ success: false, error: LOGIN_PASSWORD_ERROR }, 401);
         }
         await clearLoginFailures(c.env.DB, source);
-        const token = await signSession(secret);
+        const sessionVersion = await loadSessionVersion(c.env.DB);
+        const token = await signSession(secret, Date.now(), sessionVersion);
         return c.json({ success: true, token });
+    });
+
+    app.post('/sessions/revoke', async (c) => {
+        await bumpSessionVersion(c.env.DB);
+        return c.json({ success: true, data: { message: '已作废全部登录会话，请重新登录' } });
     });
 }

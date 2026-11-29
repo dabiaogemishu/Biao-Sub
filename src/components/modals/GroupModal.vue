@@ -227,7 +227,7 @@
             <button class="btn btn-xs btn-ghost text-accent" @click="addRenameRule"><i class="fa-solid fa-plus mr-1"></i>添加一条</button>
           </div>
           <div v-if="!store.groupForm.clash_config.process.rename.rules.length" class="text-xs text-adaptive-muted mb-2">例如把「专线」替换成空，或把「香港」统一成「HK」。</div>
-          <div class="space-y-2">
+          <div class="space-y-2 mb-4">
             <div v-for="(rule, i) in store.groupForm.clash_config.process.rename.rules" :key="i" class="flex gap-2 items-center">
               <input v-model="rule.pattern" type="text" placeholder="要替换的文字或正则" class="input input-bordered input-sm bg-adaptive-input flex-1" />
               <input v-model="rule.replacement" type="text" placeholder="替换为" class="input input-bordered input-sm bg-adaptive-input flex-1" />
@@ -236,11 +236,59 @@
               </button>
             </div>
           </div>
+          <div class="pt-3 border-t border-panel-border">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <h4 class="font-bold text-sm text-adaptive-white">处理结果预览</h4>
+              <button type="button" class="btn btn-xs btn-outline btn-accent" :disabled="previewing" @click="previewProcess">
+                {{ previewing ? '预览中...' : '预览处理后的节点' }}
+              </button>
+            </div>
+            <p class="text-xs text-adaptive-muted mb-2">按当前勾选的资源和上面的处理规则试算，不会保存。未保存的修改也会算进去。</p>
+            <p v-if="previewError" class="text-error text-sm">{{ previewError }}</p>
+            <div v-else-if="previewResult">
+              <p class="text-sm text-adaptive-white mb-2">共 {{ previewResult.count }} 个节点</p>
+              <p v-if="previewResult.errors && previewResult.errors.length" class="text-xs text-warning mb-2">{{ previewResult.errors[0] }}</p>
+              <ul v-if="previewResult.nodes.length" class="max-h-48 overflow-auto text-xs text-adaptive-muted space-y-1">
+                <li v-for="(node, i) in previewResult.nodes.slice(0, 80)" :key="i">{{ node.name }} <span class="opacity-60">{{ node.type }}</span></li>
+              </ul>
+              <p v-if="previewResult.nodes.length > 80" class="text-xs text-adaptive-muted mt-1">只显示前 80 个</p>
+              <p v-else-if="!previewResult.count" class="text-xs text-adaptive-muted">按当前规则没有留下节点</p>
+            </div>
+          </div>
         </div>
 
         <!-- Tab: Clash配置 -->
         <div v-show="store.groupModal.tab === 'clash' && store.groupForm.clash_config.mode !== 'raw'">
           <p class="text-xs text-adaptive-muted mb-4">这里设置完整 Clash 订阅里的策略组和分流规则。如果只用 v2rayN 的 Base64 链接，可以不改这一页。</p>
+          <div class="grid sm:grid-cols-2 gap-3 mb-4">
+            <label class="flex items-start gap-2 p-3 rounded-xl bg-adaptive-input border border-panel-border cursor-pointer">
+              <input type="checkbox" class="checkbox checkbox-sm checkbox-primary mt-0.5" v-model="store.groupForm.clash_config.autoRegionGroups" />
+              <span>
+                <span class="text-sm block">按地区自动生成策略组</span>
+                <span class="text-xs text-adaptive-muted">根据节点名识别香港、台湾、日本等地，生成对应策略组和「地区选择」。只影响 Clash 订阅，默认关闭。</span>
+              </span>
+            </label>
+            <label class="flex items-start gap-2 p-3 rounded-xl bg-adaptive-input border border-panel-border cursor-pointer">
+              <input type="checkbox" class="checkbox checkbox-sm checkbox-primary mt-0.5" v-model="store.groupForm.clash_config.refreshOnFetch" />
+              <span>
+                <span class="text-sm block">客户端拉取时刷新过期的远程订阅</span>
+                <span class="text-xs text-adaptive-muted">超过更新间隔仍自动刷新。失败时保留原来的节点，不会让订阅空掉。</span>
+              </span>
+            </label>
+          </div>
+          <div class="grid sm:grid-cols-2 gap-4 mb-4">
+            <div class="form-control">
+              <label class="label"><span class="label-text text-adaptive-muted">建议客户端更新间隔（小时）</span></label>
+              <input v-model.number="store.groupForm.clash_config.updateInterval" type="number" min="1" max="168" placeholder="24"
+                class="input input-bordered input-sm bg-adaptive-input w-full" />
+              <label class="label"><span class="label-text-alt text-adaptive-muted">会写到订阅头 Profile-Update-Interval，范围 1–168 小时，默认 24。</span></label>
+            </div>
+            <div class="form-control">
+              <label class="label"><span class="label-text text-adaptive-muted">视为过期的小时数（可选）</span></label>
+              <input v-model.number="store.groupForm.clash_config.refreshStaleHours" type="number" min="1" max="168" placeholder="默认跟随上面的间隔"
+                class="input input-bordered input-sm bg-adaptive-input w-full" />
+            </div>
+          </div>
           <!-- 头部配置 -->
           <div class="collapse collapse-arrow bg-adaptive-input border border-panel-border mb-3">
             <input type="checkbox" />
@@ -395,6 +443,9 @@ const store = useMainStore()
 const uploadedFileName = ref('')
 const refreshedLinks = ref(null)
 const pickQuery = ref('')
+const previewing = ref(false)
+const previewError = ref('')
+const previewResult = ref(null)
 
 const protocolOptions = PROTOCOL_OPTIONS
 
@@ -405,6 +456,8 @@ watch(() => [store.groupModal.show, store.groupForm.id], () => {
     refreshedLinks.value = null
     pickQuery.value = ''
     formSnapshot.value = ''
+    previewError.value = ''
+    previewResult.value = null
   } else {
     ensureProcess()
     nextTick(() => { formSnapshot.value = groupFormSignature(store.groupForm) })
@@ -446,6 +499,30 @@ function toggleProtocol(value) {
   const index = list.indexOf(value)
   if (index === -1) list.push(value)
   else list.splice(index, 1)
+}
+
+async function previewProcess() {
+  previewing.value = true
+  previewError.value = ''
+  previewResult.value = null
+  try {
+    const res = await authFetch(`${API}/groups/preview`, {
+      method: 'POST',
+      body: {
+        config: store.groupForm.config,
+        clash_config: withProcess(store.groupForm.clash_config)
+      }
+    })
+    if (!res.success) {
+      previewError.value = res.error || '预览失败'
+      return
+    }
+    previewResult.value = res.data || { nodes: [], count: 0, errors: [] }
+  } catch (error) {
+    previewError.value = error.message || '预览失败'
+  } finally {
+    previewing.value = false
+  }
 }
 
 function addRenameRule() {

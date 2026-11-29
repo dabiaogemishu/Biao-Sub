@@ -32,7 +32,10 @@ function fakeDb(sub, groups) {
                 },
                 async run() {
                     if (sql.startsWith('UPDATE subscriptions')) {
-                        state.sub = { ...state.sub, url: args[0], snapshot: args[1], info: args[2] };
+                        const columns = [...sql.matchAll(/([A-Za-z_]+)\s*=\s*\?/g)].map(match => match[1]).filter(name => name !== 'updated_at');
+                        const next = { ...state.sub };
+                        columns.forEach((column, index) => { next[column] = args[index]; });
+                        state.sub = next;
                     }
                     return { success: true };
                 }
@@ -79,7 +82,11 @@ test('刷新解析失败时不覆盖已保存的节点', async () => {
     assert.match(result.error, /无法识别/);
     assert.equal(db.state.sub.url, oldUrl);
     assert.equal(db.state.sub.snapshot, undefined);
-    assert.ok(db.calls.every(sql => !sql.startsWith('UPDATE')));
+    const info = JSON.parse(db.state.sub.info);
+    assert.equal(info.lastRefreshOk, false);
+    assert.match(String(info.lastRefreshError || ''), /无法识别/);
+    assert.equal(db.calls.some(sql => sql.startsWith('UPDATE subscriptions SET info')), true);
+    assert.equal(db.calls.some(sql => sql.includes('SET url')), false);
 });
 
 test('删除资源才会从组里拿掉，刷新计划本身不动组', () => {

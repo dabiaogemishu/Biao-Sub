@@ -66,31 +66,31 @@ const TYPE_LABELS = {
 const USELESS_RE = /流量|带宽|bandwidth|expire|过期|到期|剩余|官网|网址|套餐|重置|应急/i;
 
 const REGIONS = [
-    { flag: '🇭🇰', tests: [/香港/, /\bHKG?\b/i, /hong\s*kong/i] },
-    { flag: '🇹🇼', tests: [/台湾|台灣/, /\bTWN?\b/i, /taiwan/i] },
-    { flag: '🇲🇴', tests: [/澳门|澳門/, /\bMO\b|\bMAC\b/i, /macao|macau/i] },
-    { flag: '🇸🇬', tests: [/新加坡|狮城/, /\bSGP?\b/i, /singapore/i] },
-    { flag: '🇯🇵', tests: [/日本/, /\bJPN?\b/i, /japan|tokyo|osaka/i] },
-    { flag: '🇰🇷', tests: [/韩国|韓國/, /\bKOR?\b/i, /korea|seoul/i] },
-    { flag: '🇺🇸', tests: [/美国|美國/, /\bUSA\b|\bUS\b/i, /united\s*states|\bamerica\b|los\s*angeles|san\s*jose|seattle|chicago|miami|dallas/i] },
-    { flag: '🇬🇧', tests: [/英国|英國/, /\bUK\b|\bGB\b|\bGBR\b/i, /united\s*kingdom|london|britain|england/i] },
-    { flag: '🇩🇪', tests: [/德国|德國/, /\bDEU?\b/i, /germany|frankfurt|berlin/i] },
-    { flag: '🇫🇷', tests: [/法国|法國/, /\bFRA?\b/i, /france|paris/i] },
-    { flag: '🇨🇦', tests: [/加拿大/, /\bCAN?\b/i, /canada|toronto|vancouver/i] },
-    { flag: '🇦🇺', tests: [/澳大利亚|澳洲/, /\bAUS?\b/i, /australia|sydney|melbourne/i] },
-    { flag: '🇷🇺', tests: [/俄罗斯|俄羅斯/, /\bRUS?\b/i, /russia|moscow/i] },
-    { flag: '🇮🇳', tests: [/印度/, /\bIND\b/i, /india|mumbai/i] },
-    { flag: '🇹🇷', tests: [/土耳其/, /\bTUR?\b/i, /turkey|istanbul/i] },
-    { flag: '🇳🇱', tests: [/荷兰|荷蘭/, /\bNLD?\b|\bNL\b/i, /netherlands|amsterdam/i] },
-    { flag: '🇮🇹', tests: [/意大利|義大利/, /\bITA?\b/i, /italy|milan|rome/i] },
-    { flag: '🇧🇷', tests: [/巴西/, /\bBRA?\b/i, /brazil|sao\s*paulo/i] },
-    { flag: '🇦🇷', tests: [/阿根廷/, /\bARG?\b/i, /argentina/i] },
-    { flag: '🇹🇭', tests: [/泰国|泰國/, /\bTHA?\b/i, /thailand|bangkok/i] },
-    { flag: '🇻🇳', tests: [/越南/, /\bVNM?\b|\bVN\b/i, /vietnam/i] },
-    { flag: '🇲🇾', tests: [/马来|馬來/, /\bMYS?\b|\bMY\b/i, /malaysia/i] },
-    { flag: '🇵🇭', tests: [/菲律宾|菲律賓/, /\bPHL?\b|\bPH\b/i, /philippines/i] },
-    { flag: '🇮🇩', tests: [/印尼|印度尼西亚/, /\bIDN?\b/i, /indonesia|jakarta/i] },
-    { flag: '🇨🇳', tests: [/中国|大陸|大陆|内地/, /china/i] }
+    { flag: '🇭🇰', name: '香港', tests: [/香港/, /\bHKG?\b/i, /hong\s*kong/i] },
+    { flag: '🇹🇼', name: '台湾', tests: [/台湾|台灣/, /\bTWN?\b/i, /taiwan/i] },
+    { flag: '🇲🇴', name: '澳门', tests: [/澳门|澳門/, /\bMO\b|\bMAC\b/i, /macao|macau/i] },
+    { flag: '🇸🇬', name: '新加坡', tests: [/新加坡|狮城/, /\bSGP?\b/i, /singapore/i] },
+    { flag: '🇯🇵', name: '日本', tests: [/日本/, /\bJPN?\b/i, /japan|tokyo|osaka/i] },
+    { flag: '🇰🇷', name: '韩国', tests: [/韩国|韓國/, /\bKOR?\b/i, /korea|seoul/i] },
+    { flag: '🇺🇸', name: '美国', tests: [/美国|美國/, /\bUSA\b|\bUS\b/i, /united\s*states|\bamerica\b|los\s*angeles|san\s*jose|seattle|chicago|miami|dallas/i] },
+    { flag: '🇬🇧', name: '英国', tests: [/英国|英國/, /\bUK\b|\bGB\b|\bGBR\b/i, /united\s*kingdom|london|britain|england/i] },
+    { flag: '🇩🇪', name: '德国', tests: [/德国|德國/, /\bDEU?\b/i, /germany|frankfurt|berlin/i] },
+    { flag: '🇫🇷', name: '法国', tests: [/法国|法國/, /\bFRA?\b/i, /france|paris/i] },
+    { flag: '🇨🇦', name: '加拿大', tests: [/加拿大/, /\bCAN?\b/i, /canada|toronto|vancouver/i] },
+    { flag: '🇦🇺', name: '澳大利亚', tests: [/澳大利亚|澳洲/, /\bAUS?\b/i, /australia|sydney|melbourne/i] },
+    { flag: '🇷🇺', name: '俄罗斯', tests: [/俄罗斯|俄羅斯/, /\bRUS?\b/i, /russia|moscow/i] },
+    { flag: '🇮🇳', name: '印度', tests: [/印度/, /\bIND\b/i, /india|mumbai/i] },
+    { flag: '🇹🇷', name: '土耳其', tests: [/土耳其/, /\bTUR?\b/i, /turkey|istanbul/i] },
+    { flag: '🇳🇱', name: '荷兰', tests: [/荷兰|荷蘭/, /\bNLD?\b|\bNL\b/i, /netherlands|amsterdam/i] },
+    { flag: '🇮🇹', name: '意大利', tests: [/意大利|義大利/, /\bITA?\b/i, /italy|milan|rome/i] },
+    { flag: '🇧🇷', name: '巴西', tests: [/巴西/, /\bBRA?\b/i, /brazil|sao\s*paulo/i] },
+    { flag: '🇦🇷', name: '阿根廷', tests: [/阿根廷/, /\bARG?\b/i, /argentina/i] },
+    { flag: '🇹🇭', name: '泰国', tests: [/泰国|泰國/, /\bTHA?\b/i, /thailand|bangkok/i] },
+    { flag: '🇻🇳', name: '越南', tests: [/越南/, /\bVNM?\b|\bVN\b/i, /vietnam/i] },
+    { flag: '🇲🇾', name: '马来西亚', tests: [/马来|馬來/, /\bMYS?\b|\bMY\b/i, /malaysia/i] },
+    { flag: '🇵🇭', name: '菲律宾', tests: [/菲律宾|菲律賓/, /\bPHL?\b|\bPH\b/i, /philippines/i] },
+    { flag: '🇮🇩', name: '印度尼西亚', tests: [/印尼|印度尼西亚/, /\bIDN?\b/i, /indonesia|jakarta/i] },
+    { flag: '🇨🇳', name: '中国', tests: [/中国|大陸|大陆|内地/, /china/i] }
 ];
 
 const FLAG_PREFIX_RE = /^(?:\uD83C[\uDDE6-\uDDFF]){2}\s*/u;
@@ -202,12 +202,16 @@ export function processIsActive(raw) {
     return processLabels(raw).length > 0;
 }
 
-export function detectRegion(name) {
+export function regionOf(name) {
     const text = String(name || '');
     for (const region of REGIONS) {
-        if (region.tests.some(test => test.test(text))) return region.flag;
+        if (region.tests.some(test => test.test(text))) return { flag: region.flag, name: region.name };
     }
-    return '';
+    return null;
+}
+
+export function detectRegion(name) {
+    return regionOf(name)?.flag || '';
 }
 
 export function typeLabel(type) {

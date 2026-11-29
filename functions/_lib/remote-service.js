@@ -7,6 +7,7 @@ import { validateEnabledProxy } from './proxy-settings.js';
 import { DEFAULT_UA, fetchViaProxy, sanitizeUserAgent } from './socks5.js';
 import { GENERIC_REMOTE_ERROR, REMOTE_DENIED_ERROR, REMOTE_REDIRECT_LIMIT_ERROR, REMOTE_TIMEOUT_ERROR } from './safe-error.js';
 import { assertSafeHttpUrl } from './url-guard.js';
+import { withRefreshMeta } from './subscribe/traffic.js';
 
 export function rowToSubscription(row) {
     return {
@@ -22,16 +23,22 @@ export async function performRemoteRefresh(db, id, text, subInfo = {}) {
     const current = rowToSubscription(row);
     const parsed = parseSubscription(text);
     if (!parsed.nodes.length) {
-        return { ok: false, status: 422, error: summarizeErrors(parsed.errors), subscription: current };
+        const error = summarizeErrors(parsed.errors);
+        await recordRefreshFailure(db, id, error);
+        return { ok: false, status: 422, error, subscription: current };
     }
     let links;
     try {
         links = parsed.nodes.map(node => toUri(node));
     } catch {
+        await recordRefreshFailure(db, id, '节点无法导出');
         return { ok: false, status: 422, error: '节点无法导出', subscription: current };
     }
     const plan = planRemoteRefresh(current, { ...parsed, links });
-    const info = { ...(plan.subscription.info || {}), ...(subInfo || {}) };
+    const info = withRefreshMeta({ ...(plan.subscription.info || {}), ...(subInfo || {}) }, true, {
+        nodeCount: links.length,
+        format: parsed.format || current.info?.format || ''
+    });
     await db.prepare(
         'UPDATE subscriptions SET url = ?, snapshot = ?, info = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?'
     ).bind(plan.subscription.url, plan.subscription.snapshot || '', JSON.stringify(info), id).run();
@@ -48,6 +55,14 @@ function readSubInfo(headers) {
         if (key && value) subInfo[key] = Number.isNaN(Number(value)) ? value : Number(value);
     }
     return subInfo;
+}
+
+
+export async function recordRefreshFailure(db, id, error) {
+    const row = await db.prepare("SELECT info FROM subscriptions WHERE id = ? AND type = 'remote'").bind(id).first();
+    if (!row) return;
+    const info = withRefreshMeta(parseJson(row.info, {}), false, {}, error);
+    await db.prepare('UPDATE subscriptions SET info = ? WHERE id = ?').bind(JSON.stringify(info), id).run();
 }
 
 export async function fetchSubscription(url, ua, proxy, deps) {

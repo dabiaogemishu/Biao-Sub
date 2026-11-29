@@ -1,20 +1,89 @@
 import { stringify } from 'yaml';
 import { parseSafeYaml } from '../core/yaml.js';
 import { encodeBase64 } from '../core/codec.js';
+import { mergeTrafficInfos, toUserinfoHeader } from '../subscribe/traffic.js';
 import { cleanObject } from '../core/model.js';
 import { toUri } from '../uri/index.js';
 import { clashProxyToNode, nodeToClashProxy } from '../clash/convert.js';
 import { nodeToSingbox } from '../preview/view.js';
-import { applyProcess, retargetDialers, uniquifyNames } from './process.js';
+import { applyProcess, regionOf, retargetDialers, uniquifyNames } from './process.js';
 
 const BUILTIN = new Set(['DIRECT', 'REJECT', 'REJECT-DROP', 'PASS', 'COMPATIBLE']);
 
-export function resolveFormat(format) {
-    const value = String(format || '').toLowerCase();
+export function resolveFormat(format, userAgent) {
+    const value = String(format || '').trim().toLowerCase();
     if (value === 'base64' || value === 'v2ray' || value === 'uri') return 'base64';
     if (value === 'singbox' || value === 'sing-box' || value === 'sb') return 'singbox';
     if (value === 'list' || value === 'provider' || value === 'clash-provider') return 'list';
+    if (value === 'clash' || value === 'yaml') return 'clash';
+    if (value) return 'clash';
+    const ua = String(userAgent || '');
+    if (/sing-box|singbox/i.test(ua)) return 'singbox';
+    if (/v2rayn|v2rayng|v2rayu/i.test(ua)) return 'base64';
     return 'clash';
+}
+
+export function profileTitleValue(name) {
+    return `base64:${encodeBase64(String(name || 'BiaoSUB'))}`;
+}
+
+export function mergedUserinfo(subs) {
+    const merged = mergeTrafficInfos((subs || []).map(row => {
+        const info = row?.info;
+        if (info && typeof info === 'object') return info;
+        return {};
+    }));
+    return merged ? toUserinfoHeader(merged) : '';
+}
+
+export function profileUpdateInterval(clashConfig) {
+    const n = Number(clashConfig?.updateInterval);
+    if (Number.isInteger(n) && n >= 1 && n <= 168) return n;
+    return 24;
+}
+
+export function staleRefreshHours(clashConfig) {
+    if (clashConfig?.refreshOnFetch === false) return 0;
+    const n = Number(clashConfig?.refreshStaleHours);
+    if (Number.isInteger(n) && n >= 1 && n <= 168) return n;
+    return profileUpdateInterval(clashConfig);
+}
+
+export function buildRegionGroups(nodes, existingNames = []) {
+    const taken = new Set((existingNames || []).map(name => String(name)));
+    const buckets = new Map();
+    for (const node of nodes || []) {
+        const region = regionOf(node.name) || { flag: '', name: '其他' };
+        if (!buckets.has(region.name)) buckets.set(region.name, { ...region, names: [] });
+        buckets.get(region.name).names.push(node.name);
+    }
+    if (!buckets.size) return [];
+    const uniqueName = (label) => {
+        let name = label;
+        let index = 1;
+        while (taken.has(name)) name = `${label} ${index++}`;
+        taken.add(name);
+        return name;
+    };
+    const groups = [];
+    for (const bucket of buckets.values()) {
+        const label = bucket.flag ? `${bucket.flag} ${bucket.name}` : bucket.name;
+        groups.push({
+            name: uniqueName(label),
+            type: bucket.names.length > 1 ? 'url-test' : 'select',
+            proxies: bucket.names.slice(),
+            url: bucket.names.length > 1 ? 'https://www.gstatic.com/generate_204' : undefined,
+            interval: bucket.names.length > 1 ? 300 : undefined
+        });
+    }
+    if (groups.length > 1) {
+        groups.unshift({
+            name: uniqueName('地区选择'),
+            type: 'select',
+            proxies: groups.map(group => group.name)
+        });
+    }
+    return groups;
 }
 
 export function finalizeNodes(entries, process) {
@@ -202,7 +271,11 @@ function skipNote(skipped) {
 export function renderClash(nodes, clashConfig = {}) {
     const exported = exportClashProxies(nodes);
     const proxies = exported.proxies;
-    const groups = buildProxyGroups(exported.kept, clashConfig);
+    const userGroups = buildProxyGroups(exported.kept, clashConfig);
+    const regionGroups = clashConfig?.autoRegionGroups
+        ? buildRegionGroups(exported.kept, userGroups.map(group => group.name))
+        : [];
+    const groups = [...regionGroups, ...userGroups];
     const parts = [];
     if (clashConfig.header && String(clashConfig.header).trim()) parts.push(String(clashConfig.header).trim());
     parts.push(stringify({ proxies }, { lineWidth: 0 }).trimEnd());

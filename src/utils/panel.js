@@ -1,7 +1,8 @@
 import { defaultProcess, normalizeProcess, processIsActive, processLabels, PROTOCOL_OPTIONS, typeLabel } from '../../functions/_lib/output/process.js'
+import { hasTrafficInfo, mergeTrafficInfos, readTrafficInfo, trafficSummary } from '../../functions/_lib/subscribe/traffic.js'
 import { joinSubscriptionText } from '../../functions/_lib/subscribe/store.js'
 
-export { defaultProcess, normalizeProcess, processIsActive, processLabels, PROTOCOL_OPTIONS, typeLabel, joinSubscriptionText }
+export { defaultProcess, normalizeProcess, processIsActive, processLabels, PROTOCOL_OPTIONS, typeLabel, joinSubscriptionText, hasTrafficInfo, mergeTrafficInfos, readTrafficInfo, trafficSummary }
 
 export function failureText(data, status, fallback = '请求失败') {
     const message = data && typeof data.error === 'string' ? data.error.trim() : ''
@@ -91,7 +92,29 @@ export function resourceNodeCount(resource) {
 export function withProcess(clashConfig = {}) {
     const next = clashConfig && typeof clashConfig === 'object' ? { ...clashConfig } : {}
     next.process = normalizeProcess(next.process)
+    if (next.autoRegionGroups == null) next.autoRegionGroups = false
+    if (next.updateInterval == null) next.updateInterval = 24
+    if (next.refreshOnFetch == null) next.refreshOnFetch = true
     return next
+}
+
+export function formatLocalTime(value) {
+    if (!value) return ''
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return ''
+    const pad = (n) => String(n).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+export function refreshStatusText(info) {
+    const current = readTrafficInfo(info)
+    if (!current.lastRefreshedAt) return ''
+    const time = formatLocalTime(current.lastRefreshedAt)
+    if (current.lastRefreshOk === false) {
+        const reason = current.lastRefreshError ? `：${current.lastRefreshError}` : ''
+        return time ? `${time} 刷新失败${reason}` : `上次刷新失败${reason}`
+    }
+    return time ? `${time} 已更新` : ''
 }
 
 export function nextResourceView(filter, query, saved) {

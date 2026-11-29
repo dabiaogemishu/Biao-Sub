@@ -93,7 +93,10 @@
             查看组内节点
           </button>
         </div>
-        <label class="label"><span class="label-text text-adaptive-muted">追加节点链接</span></label>
+        <label class="label">
+          <span class="label-text text-adaptive-muted">追加节点链接</span>
+          <button type="button" class="label-text-alt btn btn-xs btn-ghost" @click="pickImportFile('append')">上传文件</button>
+        </label>
         <textarea :value="appendUrl" rows="5"
           @input="onAppendInput"
           placeholder="粘贴要追加的节点分享链接或订阅内容。保存后会加到这个组里，原来的节点还在。"
@@ -119,6 +122,7 @@
       <div v-else class="form-control mb-6">
         <label class="label">
           <span class="label-text text-adaptive-muted">{{ contentLabel }}</span>
+          <button type="button" class="label-text-alt btn btn-xs btn-ghost" @click="pickImportFile('content')">上传文件</button>
         </label>
         <textarea :value="store.resourceForm.url" rows="5"
           @input="onContentInput"
@@ -140,6 +144,8 @@
           <p class="text-xs text-adaptive-muted">这里只显示识别结果。要看某条节点的 YAML / JSON 配置，保存后在资源池里点开即可。</p>
         </div>
       </div>
+
+      <input ref="importFileRef" type="file" class="hidden" accept=".txt,.yaml,.yml,.json,.sub,.conf" @change="onImportFile" />
 
       <div class="modal-action">
         <button class="btn btn-ghost" @click="store.resourceModal.show = false">取消</button>
@@ -164,6 +170,8 @@ import { API } from '../../api/config.js'
 
 const store = useMainStore()
 const nameError = ref(false)
+const importFileRef = ref(null)
+const importFileTarget = ref('content')
 const importCatalog = ref([])
 const importTypes = ref({})
 const importCount = ref(0)
@@ -204,10 +212,10 @@ const contentLabel = computed(() => {
 
 const contentPlaceholder = computed(() => {
   if (store.resourceForm.type === 'node') {
-    return '粘贴节点分享链接，每行一个。多条会拆成多个资源。\n支持 ss、vmess、vless、trojan、hysteria2、tuic、wireguard、socks、http、snell 等'
+    return '粘贴节点分享链接，每行一个。也可以贴单条 Clash YAML，或 sing-box / Xray 出站 JSON。多条分享链接会拆成多个资源。'
   }
-  if (isAppendCreate.value) return '粘贴要追加的分享链接，或整段 Clash YAML / Base64 订阅。保存后会加到所选节点组里，原有节点保留。'
-  return '粘贴多条分享链接，或整段 Clash YAML / Base64 订阅，作为一个节点组'
+  if (isAppendCreate.value) return '粘贴要追加的分享链接、Clash YAML（含单条代理）、Base64，或 sing-box / Xray JSON。保存后会加到所选节点组里，原有节点保留。'
+  return '粘贴多条分享链接、Clash YAML（含单条代理）、Base64，或 sing-box / Xray JSON，作为一个节点组'
 })
 
 const saveLabel = computed(() => {
@@ -218,6 +226,30 @@ const saveLabel = computed(() => {
 function switchCreateType(type) {
   store.resourceForm.type = type
   if (type !== 'group') groupTarget.value = 'new'
+}
+
+function pickImportFile(target) {
+  importFileTarget.value = target
+  importFileRef.value?.click()
+}
+
+async function onImportFile(event) {
+  const file = event.target.files?.[0]
+  event.target.value = ''
+  if (!file) return
+  try {
+    const text = await file.text()
+    if (importFileTarget.value === 'append') {
+      appendUrl.value = text
+      onAppendInput({ target: { value: text } })
+    } else {
+      store.resourceForm.url = text
+      onContentInput({ target: { value: text } })
+    }
+    showToast(`已读入 ${file.name}`)
+  } catch {
+    showToast('无法读取这个文件', 'error')
+  }
 }
 
 function clearPreview() {

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { handle } from 'hono/cloudflare-pages';
 import { readBearer, verifySession } from '../_lib/auth.js';
+import { loadSessionVersion } from '../_lib/session-store.js';
 import { ALTER_TABLES, CREATE_TABLES } from '../_lib/schema.js';
 import { registerAuthRoutes } from '../_lib/routes/auth.js';
 import { registerSettingsRoutes } from '../_lib/routes/settings.js';
@@ -36,7 +37,8 @@ app.use('/*', async (c, next) => {
     const secret = c.env.ADMIN_PASSWORD;
     if (!secret) return c.json({ success: false, error: '服务端未配置 ADMIN_PASSWORD' }, 500);
     const token = readBearer(c.req.header('Authorization'));
-    if (!(await verifySession(token, secret))) {
+    const sessionVersion = await loadSessionVersion(c.env.DB);
+    if (!(await verifySession(token, secret, Date.now(), sessionVersion))) {
         return c.json({ success: false, error: '未登录或会话已过期' }, 401);
     }
     await next();

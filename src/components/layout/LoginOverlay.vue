@@ -10,7 +10,11 @@
         <input type="password" v-model="store.loginPassword" placeholder="请输入管理密码"
           class="input input-bordered w-full bg-adaptive-input text-center text-lg tracking-widest"
           @keyup.enter="handleLogin" />
-        <button class="btn btn-primary w-full mt-4" @click="handleLogin" :disabled="store.loginLoading">
+        <label class="label cursor-pointer justify-start gap-2 mt-4 px-0">
+          <input v-model="rememberLogin" type="checkbox" class="checkbox checkbox-sm checkbox-primary" />
+          <span class="label-text text-sm text-adaptive-muted">在这个浏览器记住登录（12 小时内不用再输入）</span>
+        </label>
+        <button class="btn btn-primary w-full mt-3" @click="handleLogin" :disabled="store.loginLoading">
           <span v-if="store.loginLoading" class="loading loading-spinner loading-sm"></span>
           {{ store.loginLoading ? '验证中...' : '登录' }}
         </button>
@@ -23,13 +27,14 @@
 <script setup>
 import { ref } from 'vue'
 import { useMainStore } from '../../stores/main.js'
-import { writeSession, loadResources, loadGroups, loadTemplates } from '../../api/index.js'
+import { writeSession, rememberPreferred, loadResources, loadGroups, loadTemplates } from '../../api/index.js'
 import { clearPanelState, listsLoadedSuccessfully } from '../../utils/session.js'
 import { showToast } from '../../utils/helpers.js'
 import { API } from '../../api/config.js'
 
 const store = useMainStore()
 const passwordError = ref('')
+const rememberLogin = ref(rememberPreferred())
 
 async function handleLogin() {
   if (!String(store.loginPassword || '').trim()) {
@@ -47,7 +52,7 @@ async function handleLogin() {
     })
     const data = await res.json()
     if (data.success && data.token) {
-      writeSession(data.token)
+      writeSession(data.token, rememberLogin.value)
       store.loginPassword = ''
       store.resourcesReady = false
       const loaded = await Promise.all([loadResources(), loadGroups(), loadTemplates()])

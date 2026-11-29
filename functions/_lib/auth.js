@@ -25,14 +25,15 @@ async function hmacKey(secret) {
     );
 }
 
-export async function signSession(secret, now = Date.now()) {
-    const payload = bytesToBase64Url(new TextEncoder().encode(JSON.stringify({ exp: now + SESSION_TTL_MS, v: 1 })));
+export async function signSession(secret, now = Date.now(), sessionVersion = 1) {
+    const sv = Number.isInteger(Number(sessionVersion)) && Number(sessionVersion) >= 1 ? Number(sessionVersion) : 1;
+    const payload = bytesToBase64Url(new TextEncoder().encode(JSON.stringify({ exp: now + SESSION_TTL_MS, v: 1, sv })));
     const key = await hmacKey(secret);
     const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
     return `${payload}.${bytesToBase64Url(sig)}`;
 }
 
-export async function verifySession(token, secret, now = Date.now()) {
+export async function verifySession(token, secret, now = Date.now(), sessionVersion = 1) {
     if (!token || !secret || !token.includes('.')) return false;
     const [payload, sig] = token.split('.');
     if (!payload || !sig) return false;
@@ -46,7 +47,10 @@ export async function verifySession(token, secret, now = Date.now()) {
     if (diff !== 0) return false;
     try {
         const data = JSON.parse(new TextDecoder().decode(base64UrlToBytes(payload)));
-        return typeof data.exp === 'number' && data.exp > now;
+        if (typeof data.exp !== 'number' || data.exp <= now) return false;
+        const expected = Number.isInteger(Number(sessionVersion)) && Number(sessionVersion) >= 1 ? Number(sessionVersion) : 1;
+        const actual = typeof data.sv === 'number' ? data.sv : 1;
+        return actual === expected;
     } catch {
         return false;
     }

@@ -6,14 +6,34 @@ import { clearPanelState } from '../utils/session.js'
 
 // 封装授权请求
 const SESSION_KEY = 'biaosub_session'
+const REMEMBER_KEY = 'biaosub_remember'
 
-export function readSession() {
-    return sessionStorage.getItem(SESSION_KEY) || ''
+export function rememberPreferred() {
+    return localStorage.getItem(REMEMBER_KEY) === '1'
 }
 
-export function writeSession(token) {
-    if (token) sessionStorage.setItem(SESSION_KEY, token)
-    else sessionStorage.removeItem(SESSION_KEY)
+export function readSession() {
+    return sessionStorage.getItem(SESSION_KEY) || localStorage.getItem(SESSION_KEY) || ''
+}
+
+export function writeSession(token, remember) {
+    const keep = remember === true || (remember !== false && rememberPreferred() && Boolean(token))
+    if (!token) {
+        sessionStorage.removeItem(SESSION_KEY)
+        localStorage.removeItem(SESSION_KEY)
+        localStorage.removeItem(REMEMBER_KEY)
+        localStorage.removeItem('auth_token')
+        return
+    }
+    if (keep) {
+        localStorage.setItem(SESSION_KEY, token)
+        localStorage.setItem(REMEMBER_KEY, '1')
+        sessionStorage.removeItem(SESSION_KEY)
+    } else {
+        sessionStorage.setItem(SESSION_KEY, token)
+        localStorage.removeItem(SESSION_KEY)
+        localStorage.removeItem(REMEMBER_KEY)
+    }
     localStorage.removeItem('auth_token')
 }
 

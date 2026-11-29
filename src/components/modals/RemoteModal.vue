@@ -39,6 +39,8 @@
              有的机场会按客户端类型返回不同内容。如果提示无法解析或节点变少，通常改成 v2rayNG 就能解决。
            </span>
         </label>
+        <input v-model="customUa" type="text" placeholder="一般不用填。只有机场要求特定标识时，再在这里填写自定义 User-Agent"
+          class="input input-bordered input-sm bg-adaptive-input w-full mt-2" />
       </div>
 
       <p v-if="store.remoteModal.error" class="text-error text-sm mb-2">{{ store.remoteModal.error }}</p>
@@ -56,6 +58,7 @@
 </template>
 
 <script setup>
+import { ref } from 'vue'
 import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadResources } from '../../api/index.js'
 import { revealResources, showToast } from '../../utils/helpers.js'
@@ -63,6 +66,7 @@ import { failureText, mergeSavedResources } from '../../utils/panel.js'
 import { API } from '../../api/config.js'
 
 const store = useMainStore()
+const customUa = ref('')
 
 function showRemoteError(message) {
     store.remoteModal.error = message
@@ -83,7 +87,7 @@ async function submitRemote() {
         body: { 
           url: store.remoteModal.url, 
           name: store.remoteModal.name,
-          ua: store.remoteModal.ua 
+          ua: customUa.value.trim() || store.remoteModal.ua
         }
       })
       if (res && res.success) {
@@ -92,6 +96,7 @@ async function submitRemote() {
         store.remoteModal.url = ''
         store.remoteModal.name = ''
         store.remoteModal.error = ''
+        customUa.value = ''
         if (Array.isArray(res.resources) && res.resources.length) {
           store.resources = mergeSavedResources(store.resources, res.resources)
         }

@@ -29,7 +29,7 @@
 <script setup>
 import { onMounted } from 'vue'
 import { useMainStore } from './stores/main.js'
-import { loadResources, loadGroups, loadTemplates, authFetch, writeSession } from './api/index.js'
+import { loadResources, loadGroups, loadTemplates, authFetch, readSession, writeSession } from './api/index.js'
 import { clearPanelState, listsLoadedSuccessfully } from './utils/session.js'
 import { API } from './api/config.js'
 
@@ -62,7 +62,7 @@ onMounted(async () => {
 
   // 只恢复本次标签页的会话。旧版本把明文密码放在 localStorage，这里直接清掉。
   localStorage.removeItem('auth_token')
-  const token = sessionStorage.getItem('biaosub_session')
+  const token = readSession()
   if (token) {
     const loaded = await Promise.all([loadResources(), loadGroups(), loadTemplates()])
     if (listsLoadedSuccessfully(loaded)) {

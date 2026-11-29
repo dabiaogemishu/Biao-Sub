@@ -8,7 +8,22 @@
       <!-- 数据管理 -->
       <div class="mb-6">
         <h4 class="font-bold text-sm text-adaptive-white mb-2">数据管理</h4>
-        <p class="text-xs text-adaptive-muted mb-3">导出或恢复本面板里的资源、聚合组和模板。导入默认会覆盖当前数据。</p>
+        <p class="text-xs text-adaptive-muted mb-3">导出或恢复本面板里的资源、聚合组和模板。备份可以带上代理的主机和端口，但不会写入代理密码。文件是明文，请妥善保管。</p>
+        <div class="flex flex-wrap gap-3 mb-3">
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input v-model="restoreMode" type="radio" class="radio radio-sm radio-primary" value="overwrite" />
+            <span class="text-sm">覆盖当前数据</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input v-model="restoreMode" type="radio" class="radio radio-sm radio-primary" value="append" />
+            <span class="text-sm">追加到当前数据</span>
+          </label>
+        </div>
+        <p class="text-xs text-adaptive-muted mb-3">{{ restoreMode === 'append' ? '追加会保留现有内容，把备份里的项目加进来。追加的聚合组会生成新的订阅链接，并指向这次一起导入的资源。' : '覆盖会把当前的资源、聚合组和模板替换成备份里的内容。' }}</p>
+        <label class="flex items-center gap-2 mb-3 cursor-pointer">
+          <input v-model="restoreProxy" type="checkbox" class="checkbox checkbox-sm checkbox-primary" />
+          <span class="text-sm">如果备份里有代理设置，一并恢复主机和端口（不含密码）</span>
+        </label>
         <div class="flex flex-wrap gap-2">
           <button @click="exportBackup" class="btn btn-sm btn-outline btn-primary gap-1">
             <i class="fa-solid fa-download"></i> 导出备份
@@ -51,6 +66,15 @@
         </div>
       </div>
 
+      <!-- 登录会话 -->
+      <div class="mb-6">
+        <h4 class="font-bold text-sm text-adaptive-white mb-2">登录会话</h4>
+        <p class="text-xs text-adaptive-muted mb-3">作废后，所有已登录的浏览器都需要重新输入管理密码。不用去 Cloudflare 控制台改密钥。</p>
+        <button type="button" class="btn btn-sm btn-outline btn-warning" :disabled="revoking" @click="revokeSessions">
+          {{ revoking ? '处理中...' : '作废全部登录会话' }}
+        </button>
+      </div>
+
       <!-- 关于 -->
       <div class="mb-6">
         <h4 class="font-bold text-sm text-adaptive-white mb-2">关于</h4>
@@ -69,13 +93,17 @@
 <script setup>
 import { reactive, ref, watch } from 'vue'
 import { useMainStore } from '../../stores/main.js'
-import { authFetch, loadResources, loadGroups, loadTemplates } from '../../api/index.js'
+import { authFetch, loadResources, loadGroups, loadTemplates, writeSession } from '../../api/index.js'
 import { showToast } from '../../utils/helpers.js'
+import { clearPanelState } from '../../utils/session.js'
 import { API } from '../../api/config.js'
 import { parseSocks5Uri } from '../../../functions/_lib/proxy-settings.js'
 
 const store = useMainStore()
 const importFileRef = ref(null)
+const restoreMode = ref('overwrite')
+const restoreProxy = ref(true)
+const revoking = ref(false)
 const proxy = reactive({
   enabled: false,
   uri: '',
@@ -227,6 +255,31 @@ function triggerImport() {
   importFileRef.value?.click()
 }
 
+async function revokeSessions() {
+  if (!confirm('作废后，所有已登录的浏览器都要重新登录。确定继续吗？')) return
+  revoking.value = true
+  try {
+    const res = await authFetch(`${API}/sessions/revoke`, { method: 'POST', body: {} })
+    if (!res.success) {
+      showToast(res.error || '操作失败', 'error')
+      return
+    }
+    store.isLoggedIn = false
+    store.settingsModal.show = false
+    writeSession('')
+    clearPanelState(store)
+    showToast('已作废全部登录会话，请重新登录')
+  } catch (error) {
+    store.isLoggedIn = false
+    store.settingsModal.show = false
+    writeSession('')
+    clearPanelState(store)
+    showToast('已作废全部登录会话，请重新登录')
+  } finally {
+    revoking.value = false
+  }
+}
+
 async function importBackup(e) {
   const file = e.target.files?.[0]
   if (!file) return
@@ -235,13 +288,20 @@ async function importBackup(e) {
     const text = await file.text()
     const data = JSON.parse(text)
 
-    if (!confirm(`确认用备份覆盖当前数据？现有资源、聚合组和模板会被替换为备份中的 ${(data.items || []).length} 个资源、${(data.groups || []).length} 个聚合组、${(data.templates || []).length} 个模板。`)) {
+    const countText = `${(data.items || []).length} 个资源、${(data.groups || []).length} 个聚合组、${(data.templates || []).length} 个模板`
+    const hasProxy = !!(data.proxy && (data.proxy.host || data.proxy.enabled || data.includesProxy))
+    const modeLabel = restoreMode.value === 'append' ? '追加到当前数据' : '覆盖当前数据'
+    const proxyNote = restoreProxy.value && hasProxy ? '并尝试恢复代理主机和端口（密码仍需在本页重新填写或保留现有密码）。' : '不恢复代理设置。'
+    if (!confirm(`确认把备份${modeLabel}？备份中有 ${countText}。${proxyNote}`)) {
       return
     }
 
-    const res = await authFetch(`${API}/restore`, { method: 'POST', body: data })
+    const res = await authFetch(`${API}/restore`, {
+      method: 'POST',
+      body: { ...data, mode: restoreMode.value, includeProxy: restoreProxy.value }
+    })
     if (res.success) {
-      showToast('备份已恢复，当前数据已被替换')
+      showToast(restoreMode.value === 'append' ? '备份已追加' : '备份已恢复，当前数据已被替换')
       loadResources()
       loadGroups()
       loadTemplates()

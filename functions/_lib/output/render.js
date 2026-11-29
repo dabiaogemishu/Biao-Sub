@@ -1,6 +1,7 @@
 import { parseJson } from '../core/model.js';
 import { parseSubscription } from '../subscribe/parse.js';
-import { chainRejection, finalizeNodes, policyGroupNames, renderHostedSubscription, renderSubscription, selectNodes } from './build.js';
+import { chainRejection, finalizeNodes, mergedUserinfo, policyGroupNames, renderHostedSubscription, renderSubscription, selectNodes } from './build.js';
+import { refreshStaleMembers } from './refresh-stale.js';
 
 export function entriesFrom(group, subsById) {
     const clashConfig = group.clash_config || {};
@@ -31,7 +32,7 @@ export async function chainProblem(db, config, clashConfig) {
     if (ids.length) {
         const placeholders = ids.map(() => '?').join(',');
         const { results } = await db.prepare(
-            `SELECT id, name, url FROM subscriptions WHERE id IN (${placeholders})`
+            `SELECT id, name, url, type, source_url, params, info, snapshot FROM subscriptions WHERE id IN (${placeholders})`
         ).bind(...ids).all();
         subs = results || [];
     }
@@ -49,21 +50,42 @@ export function buildGroupFromRows(group, subs) {
     return renderSubscription({ entries, clashConfig });
 }
 
-async function loadMemberSubs(db, config) {
+export async function loadMemberSubs(db, config) {
     const ids = [...new Set((Array.isArray(config) ? config : []).map(item => Number(item?.subId)).filter(id => Number.isInteger(id)))];
     if (!ids.length) return [];
     const placeholders = ids.map(() => '?').join(',');
     const { results } = await db.prepare(
-        `SELECT id, name, url FROM subscriptions WHERE id IN (${placeholders})`
+        `SELECT id, name, url, type, source_url, params, info, snapshot FROM subscriptions WHERE id IN (${placeholders})`
     ).bind(...ids).all();
     return results || [];
 }
 
-export async function buildGroupOutput(db, group) {
+export async function buildGroupOutput(db, group, options = {}) {
     const clashConfig = parseJson(group.clash_config, {});
     const config = parseJson(group.config, []);
-    const subs = await loadMemberSubs(db, config);
-    return buildGroupFromRows({ config, clash_config: clashConfig }, subs);
+    let subs = await loadMemberSubs(db, config);
+    if (options.refreshStale !== false) {
+        const refreshed = await refreshStaleMembers(db, subs, clashConfig, options);
+        subs = refreshed.subs;
+    }
+    const built = buildGroupFromRows({ config, clash_config: clashConfig }, subs);
+    built.userinfo = mergedUserinfo(subs);
+    return built;
+}
+
+export async function previewGroupConfig(db, config, clashConfig) {
+    const subs = await loadMemberSubs(db, config || []);
+    const built = buildGroupFromRows({ config: config || [], clash_config: clashConfig || {} }, subs);
+    return {
+        nodes: (built.nodes || []).map(node => ({
+            name: node.name,
+            type: node.type,
+            server: node.server,
+            port: node.port
+        })),
+        count: (built.nodes || []).length,
+        errors: built.errors || []
+    };
 }
 
 export async function rebuildCachesFor(db, resourceIds) {
@@ -73,7 +95,7 @@ export async function rebuildCachesFor(db, resourceIds) {
         const config = parseJson(row.config, []);
         const used = !wanted.size || config.some(item => wanted.has(String(item.subId)));
         if (!used) continue;
-        const built = await buildGroupOutput(db, row);
+        const built = await buildGroupOutput(db, row, { refreshStale: false });
         await db.prepare('UPDATE groups SET cached_yaml = ? WHERE id = ?').bind(built.clash || '', row.id).run();
     }
 }

@@ -3,6 +3,7 @@ import { shareUrl, tryDecodeBase64 } from '../core/codec.js';
 import { summarizeErrors } from '../core/model.js';
 import { protocolOf, parseUri, URI_SCHEME_SOURCE } from '../uri/index.js';
 import { clashProxyToNode } from '../clash/convert.js';
+import { parseStructured, parseStructuredDoc } from './structured.js';
 
 const SCHEME_SOURCE = `${URI_SCHEME_SOURCE}://`;
 
@@ -20,7 +21,9 @@ function safeNodeError(label, error, fallback) {
 
 
 function looksLikeConfig(text) {
-    return /:\/\//.test(text) || /(^|\n)\s*(proxies|Proxy)\s*:/.test(text);
+    const raw = String(text || '').trim();
+    if (/:\/\//.test(raw) || /(^|\n)\s*(proxies|Proxy)\s*:/.test(raw)) return true;
+    return (raw.startsWith('{') && raw.endsWith('}')) || (raw.startsWith('[') && raw.endsWith(']'));
 }
 
 function unwrap(text) {
@@ -95,22 +98,11 @@ export function parseUriList(text) {
     return { nodes, errors };
 }
 
-export function parseClash(text) {
-    let doc;
-    try {
-        doc = parseSafeYaml(text);
-    } catch {
-        return { nodes: [], errors: [{ message: 'Clash YAML 解析失败' }], yamlError: true };
-    }
-    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) {
-        return { nodes: [], errors: [], notClash: true };
-    }
-    const list = doc.proxies || doc.Proxies || doc.Proxy;
-    if (!Array.isArray(list)) return { nodes: [], errors: [], notClash: true };
+function collectClashList(list) {
     const nodes = [];
     const errors = [];
     list.forEach((proxy, index) => {
-        const label = proxy?.name || `第 ${index + 1} 个`;
+        const label = proxy?.name || proxy?.tag || `第 ${index + 1} 个`;
         try {
             const node = clashProxyToNode(proxy);
             if (node) nodes.push(node);
@@ -121,12 +113,54 @@ export function parseClash(text) {
     return { nodes, errors, notClash: false };
 }
 
+function looksLikeClashProxy(doc) {
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return false;
+    if (doc.proxies || doc.Proxies || doc.Proxy || doc.outbounds || doc.endpoints || doc.protocol) return false;
+    const type = String(doc.type || '').toLowerCase();
+    if (!type) return false;
+    return Boolean(doc.server || doc.name || doc.port);
+}
+
+export function parseClash(text) {
+    let doc;
+    try {
+        doc = parseSafeYaml(text);
+    } catch {
+        return { nodes: [], errors: [{ message: 'Clash YAML 解析失败' }], yamlError: true };
+    }
+    if (Array.isArray(doc)) {
+        const items = doc.filter(item => item && typeof item === 'object');
+        if (!items.length || !items.every(item => item.type || item.name || item.server)) {
+            return { nodes: [], errors: [], notClash: true };
+        }
+        return collectClashList(items);
+    }
+    if (!doc || typeof doc !== 'object') {
+        return { nodes: [], errors: [], notClash: true };
+    }
+    const list = doc.proxies || doc.Proxies || doc.Proxy;
+    if (Array.isArray(list)) return collectClashList(list);
+    if (looksLikeClashProxy(doc)) return collectClashList([doc]);
+    return { nodes: [], errors: [], notClash: true, doc };
+}
+
 export function parseSubscription(text) {
     const raw = String(text || '').replace(/^\uFEFF/, '').trim();
     if (!raw) return { nodes: [], errors: [{ message: '内容为空' }], format: 'empty' };
     const content = unwrap(raw);
     const fromBase64 = content !== raw;
+    const structured = parseStructured(content);
+    if (!structured.notStructured) {
+        if (structured.nodes.length > 0) return { nodes: structured.nodes, errors: structured.errors, format: structured.format || 'json' };
+        if (structured.errors.length) return { nodes: [], errors: structured.errors, format: structured.format || 'json' };
+    }
     const clash = parseClash(content);
+    if (clash.notClash && clash.doc) {
+        const fromDoc = parseStructuredDoc(clash.doc);
+        if (!fromDoc.notStructured && (fromDoc.nodes.length || fromDoc.errors.length)) {
+            return { nodes: fromDoc.nodes, errors: fromDoc.errors, format: fromDoc.format || 'json' };
+        }
+    }
     const uri = parseUriList(content);
     if (!clash.notClash && !clash.yamlError) {
         if (clash.nodes.length > 0) return { nodes: clash.nodes, errors: clash.errors, format: 'clash' };
@@ -139,7 +173,7 @@ export function parseSubscription(text) {
         return { nodes: uri.nodes, errors: uri.errors, format: fromBase64 ? 'base64' : 'uri' };
     }
     if (clash.yamlError) return { nodes: [], errors: clash.errors, format: 'unknown' };
-    return { nodes: [], errors: [{ message: '无法识别订阅格式，需要 Clash Meta YAML、标准 Base64 节点列表或原始 URI 列表' }], format: 'unknown' };
+    return { nodes: [], errors: [{ message: '无法识别订阅格式，需要分享链接、标准 Base64、Clash Meta YAML（含单条代理）、sing-box 或 Xray 出站 JSON' }], format: 'unknown' };
 }
 
 export { summarizeErrors };

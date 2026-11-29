@@ -1,12 +1,14 @@
 import { parseJson } from '../core/model.js';
-import { restoreBackup } from '../backup.js';
+import { restoreBackup, sanitizeProxyForBackup, hasProxyConfig } from '../backup.js';
 import { GENERIC_SERVER_ERROR } from '../safe-error.js';
+import { loadProxy } from '../proxy-settings.js';
 
 export function registerBackupRoutes(app) {
     app.get('/backup', async (c) => {
         const subs = (await c.env.DB.prepare('SELECT * FROM subscriptions').all()).results || [];
         const groups = (await c.env.DB.prepare('SELECT * FROM groups').all()).results || [];
         const templates = (await c.env.DB.prepare('SELECT * FROM templates').all()).results || [];
+        const proxy = sanitizeProxyForBackup(await loadProxy(c.env.DB));
         return c.json({
             success: true,
             data: {
@@ -16,7 +18,10 @@ export function registerBackupRoutes(app) {
                     config: parseJson(row.config, []),
                     clash_config: parseJson(row.clash_config, {})
                 })),
-                templates: templates.map(row => ({ ...row, groups: parseJson(row.groups, []) }))
+                templates: templates.map(row => ({ ...row, groups: parseJson(row.groups, []) })),
+                proxy: hasProxyConfig(proxy) ? proxy : null,
+                includesProxy: hasProxyConfig(proxy),
+                proxyPasswordIncluded: false
             }
         });
     });

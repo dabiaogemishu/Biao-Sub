@@ -31,7 +31,9 @@
                 <span class="badge badge-accent badge-sm">
                   {{ isRawMode(g) ? '托管 YAML' : `${(g.config || []).length}个资源` }}
                 </span>
+                <span v-if="isPaused(g)" class="badge badge-warning badge-sm">已暂停</span>
                 <span v-for="label in processBadges(g)" :key="label" class="badge badge-outline badge-sm">{{ label }}</span>
+                <span v-if="groupTraffic(g)" class="badge badge-ghost badge-sm">{{ groupTraffic(g) }}</span>
                 <span v-if="g.access_count" class="badge badge-ghost badge-sm">
                   <i class="fa-solid fa-chart-simple mr-1"></i> {{ g.access_count }}次
                 </span>
@@ -52,10 +54,20 @@
                 </button>
               </div>
               <p v-if="isHighlighted(g.id)" class="text-xs text-accent mt-2 leading-relaxed">刚创建，把上面的订阅链接复制到客户端即可。</p>
+              <p v-if="isPaused(g)" class="text-xs text-warning mt-2 leading-relaxed">已暂停。客户端暂时拉不到这条订阅，资源还留在面板里，随时可以恢复。</p>
               <p v-if="hasChain(g)" class="text-xs text-warning mt-2 leading-relaxed">这个聚合组启用了链式代理。请复制「Clash」订阅使用；Base64、sing-box 和节点列表仍是普通节点，不含链式。</p>
             </div>
             <!-- 操作按钮 -->
             <div class="flex gap-1 flex-shrink-0">
+              <button @click="showGroupQr(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="显示订阅二维码，方便手机客户端扫码导入">
+                <i class="fa-solid fa-qrcode"></i>
+              </button>
+              <button @click="copyGroup(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="复制成一个新的聚合组，订阅链接会重新生成">
+                <i class="fa-solid fa-clone"></i>
+              </button>
+              <button @click="toggleGroupStatus(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" :data-tip="isPaused(g) ? '恢复这个聚合组的订阅' : '暂停后，客户端暂时拉不到这条订阅'">
+                <i :class="isPaused(g) ? 'fa-solid fa-play' : 'fa-solid fa-pause'"></i>
+              </button>
               <button @click="openEditGroup(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="编辑这个聚合组">
                 <i class="fa-solid fa-pen"></i>
               </button>
@@ -69,6 +81,28 @@
     </div>
 
     <!-- 空状态 -->
+    <dialog class="modal" :class="{ 'modal-open': qrModal.show }">
+      <div class="modal-box glass-panel max-w-sm">
+        <h3 class="font-bold text-lg text-adaptive-white mb-2">订阅二维码</h3>
+        <p class="text-xs text-adaptive-muted mb-3">{{ qrModal.name }} · {{ qrFormatLabel }}</p>
+        <div class="flex flex-wrap gap-1 mb-3">
+          <button class="btn btn-xs" :class="qrModal.format === 'clash' ? 'btn-primary' : 'btn-outline'" @click="setQrFormat('clash')">Clash</button>
+          <button class="btn btn-xs" :class="qrModal.format === 'base64' ? 'btn-secondary' : 'btn-outline'" @click="setQrFormat('base64')">Base64</button>
+          <button class="btn btn-xs" :class="qrModal.format === 'singbox' ? 'btn-accent' : 'btn-outline'" @click="setQrFormat('singbox')">sing-box</button>
+          <button class="btn btn-xs" :class="qrModal.format === 'list' ? 'btn-outline btn-active' : 'btn-outline'" @click="setQrFormat('list')">节点列表</button>
+        </div>
+        <div class="bg-white rounded-xl p-3 flex justify-center min-h-[220px] items-center">
+          <img v-if="qrModal.dataUrl" :src="qrModal.dataUrl" alt="订阅二维码" class="w-52 h-52" />
+          <span v-else class="loading loading-spinner loading-md text-primary"></span>
+        </div>
+        <p class="text-xs text-adaptive-muted mt-3">二维码在本机生成，不会发到外部网站。请只给自己的客户端扫描。</p>
+        <div class="modal-action">
+          <button class="btn btn-ghost" @click="closeQr">关闭</button>
+        </div>
+      </div>
+      <form method="dialog" class="modal-backdrop" @click="closeQr"></form>
+    </dialog>
+
     <div v-if="store.groups.length === 0" class="text-center py-16">
       <i class="fa-solid fa-object-ungroup text-6xl text-adaptive-muted opacity-30 mb-4"></i>
       <p class="text-adaptive-muted text-lg mb-4">还没有聚合组。把资源池里的节点组合起来，就能得到一条订阅链接。</p>
@@ -78,16 +112,19 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadGroups } from '../../api/index.js'
+import { revealGroups } from '../../utils/helpers.js'
 import { showToast, copyText } from '../../utils/helpers.js'
-import { moveItem, processLabels, subscriptionLinks, withProcess, defaultProcess } from '../../utils/panel.js'
+import { moveItem, processLabels, subscriptionLinks, withProcess, mergeTrafficInfos, trafficSummary } from '../../utils/panel.js'
 import { API } from '../../api/config.js'
 import { defaultHeader, defaultRules } from '../../api/config.js'
 
 const store = useMainStore()
 const groupListRef = ref(null)
+const qrModal = ref({ show: false, name: '', token: '', format: 'clash', dataUrl: '' })
+const qrFormatLabel = computed(() => ({ clash: 'Clash 订阅', base64: 'Base64 订阅', singbox: 'sing-box 订阅', list: '节点列表' }[qrModal.value.format] || 'Clash 订阅'))
 
 function isHighlighted(id) {
   return store.highlightedGroupIds.includes(String(id))
@@ -108,7 +145,7 @@ function openAddGroup() {
   store.groupForm = {
     id: null, name: '',
     config: [],
-    clash_config: { mode: 'generate', header: '', groups: [], rules: '', resources: [], raw_yaml: '' }
+    clash_config: withProcess({ mode: 'generate', header: '', groups: [], rules: '', resources: [], raw_yaml: '' })
   }
   store.groupModal.isEdit = false
   store.groupModal.tab = 'base'
@@ -134,6 +171,85 @@ function clashConfigOf(group) {
 
 function processBadges(group) {
   return processLabels(clashConfigOf(group).process)
+}
+
+function isPaused(group) {
+  return Number(group.status) === 0
+}
+
+function groupTraffic(group) {
+  const ids = new Set((group.config || []).map(item => String(item.subId)))
+  const infos = store.resources.filter(item => ids.has(String(item.id))).map(item => item.info)
+  return trafficSummary(mergeTrafficInfos(infos))
+}
+
+async function renderQr(token, format) {
+  const links = subscriptionLinks(window.location.origin, token)
+  const url = format === 'base64' ? links.base64 : format === 'singbox' ? links.singbox : format === 'list' ? links.list : links.clash
+  const { default: QRCode } = await import('qrcode')
+  return QRCode.toDataURL(url, { width: 420, margin: 1, errorCorrectionLevel: 'M' })
+}
+
+async function showGroupQr(group) {
+  qrModal.value = { show: true, name: group.name, token: group.token, format: 'clash', dataUrl: '' }
+  try {
+    qrModal.value.dataUrl = await renderQr(group.token, 'clash')
+  } catch {
+    showToast('二维码生成失败', 'error')
+    qrModal.value.show = false
+  }
+}
+
+async function setQrFormat(format) {
+  qrModal.value.format = format
+  qrModal.value.dataUrl = ''
+  try {
+    qrModal.value.dataUrl = await renderQr(qrModal.value.token, format)
+  } catch {
+    showToast('二维码生成失败', 'error')
+  }
+}
+
+function closeQr() {
+  qrModal.value = { show: false, name: '', token: '', format: 'clash', dataUrl: '' }
+}
+
+async function copyGroup(group) {
+  try {
+    const res = await authFetch(`${API}/groups`, {
+      method: 'POST',
+      body: {
+        name: `${group.name || '未命名聚合'} 副本`,
+        config: group.config || [],
+        clash_config: withProcess(clashConfigOf(group))
+      }
+    })
+    if (!res.success) {
+      showToast(res.error || '复制失败', 'error')
+      return
+    }
+    await loadGroups()
+    if (res.id) revealGroups([res.id])
+    showToast('已复制为新的聚合组，订阅链接已重新生成')
+  } catch {
+    showToast('复制失败', 'error')
+  }
+}
+
+async function toggleGroupStatus(group) {
+  const next = isPaused(group) ? 1 : 0
+  try {
+    const res = await authFetch(`${API}/groups/${group.id}`, { method: 'PUT', body: { status: next } })
+    if (!res.success) {
+      showToast(res.error || '操作失败', 'error')
+      return
+    }
+    group.status = next
+    showToast(next === 0 ? '已暂停，客户端暂时拉不到这条订阅' : '已恢复订阅')
+    await loadGroups()
+  } catch {
+    showToast('操作失败', 'error')
+  }
 }
 
 function copyLink(token, format) {

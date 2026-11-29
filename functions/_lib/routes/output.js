@@ -1,11 +1,12 @@
-import { resolveFormat } from '../output/build.js';
+import { parseJson } from '../core/model.js';
+import { profileTitleValue, profileUpdateInterval, resolveFormat } from '../output/build.js';
 import { buildGroupOutput } from '../output/render.js';
 import { GENERIC_SUBSCRIBE_ERROR } from '../safe-error.js';
 
 export function registerOutputRoutes(app) {
     app.get('/g/:token', async (c) => {
         const token = c.req.param('token');
-        const format = resolveFormat(c.req.query('format'));
+        const format = resolveFormat(c.req.query('format'), c.req.header('User-Agent'));
         const group = await c.env.DB.prepare('SELECT * FROM groups WHERE token = ? AND status = 1').bind(token).first();
         if (!group) return c.text('订阅不存在', 404);
         const touch = c.env.DB.prepare(
@@ -14,6 +15,7 @@ export function registerOutputRoutes(app) {
         if (c.executionCtx) c.executionCtx.waitUntil(touch);
         else await touch;
 
+        const clashConfig = parseJson(group.clash_config, {});
         let built;
         try {
             built = await buildGroupOutput(c.env.DB, group);
@@ -22,8 +24,11 @@ export function registerOutputRoutes(app) {
         }
         const filename = encodeURIComponent(group.name || 'BiaoSUB');
         const extension = format === 'base64' ? 'txt' : format === 'singbox' ? 'json' : 'yaml';
+        const interval = profileUpdateInterval(clashConfig);
         c.header('Content-Disposition', `attachment; filename*=UTF-8''${filename}.${extension}`);
-        c.header('Profile-Update-Interval', '24');
+        c.header('Profile-Title', profileTitleValue(group.name));
+        c.header('Profile-Update-Interval', String(interval));
+        if (built.userinfo) c.header('Subscription-Userinfo', built.userinfo);
         if (format === 'base64') {
             return c.text(built.base64 || '', 200, { 'Content-Type': 'text/plain; charset=utf-8' });
         }
