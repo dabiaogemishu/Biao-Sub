@@ -307,3 +307,21 @@ export function draftGroupFromResources(resources, existingGroups) {
 
 export const EMPTY_GROUP_NO_RESOURCES = '还没有勾选资源，保存后这条订阅里会是空的。确定继续吗？'
 export const EMPTY_GROUP_ZERO_NODES = '按当前勾选和处理规则，这条订阅里将没有节点。确定仍要保存吗？'
+
+
+export function issueMessage(issue) {
+    if (issue == null) return ''
+    if (typeof issue === 'string') return issue.trim()
+    if (typeof issue.message === 'string') return issue.message.trim()
+    return ''
+}
+
+export function previewIssuesText(errors, limit = 3) {
+    const messages = (Array.isArray(errors) ? errors : []).map(issueMessage).filter(Boolean)
+    if (!messages.length) return ''
+    const cap = Number.isInteger(limit) && limit > 0 ? limit : 3
+    const shown = messages.slice(0, cap)
+    const extra = messages.length - shown.length
+    const text = shown.join('；')
+    return extra > 0 ? `${text}（还有 ${extra} 条）` : text
+}

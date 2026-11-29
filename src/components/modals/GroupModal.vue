@@ -248,7 +248,7 @@
             <p v-if="previewError" class="text-error text-sm">{{ previewError }}</p>
             <div v-else-if="previewResult">
               <p class="text-sm text-adaptive-white mb-2">共 {{ previewResult.count }} 个节点</p>
-              <p v-if="previewResult.errors && previewResult.errors.length" class="text-xs text-warning mb-2">{{ previewResult.errors[0] }}</p>
+              <p v-if="previewIssuesText(previewResult.errors)" class="text-xs text-warning mb-2">{{ previewIssuesText(previewResult.errors) }}</p>
               <ul v-if="previewResult.nodes.length" class="max-h-48 overflow-auto text-xs text-adaptive-muted space-y-1">
                 <li v-for="(node, i) in previewResult.nodes.slice(0, 80)" :key="i">{{ node.name }} <span class="opacity-60">{{ node.type }}</span></li>
               </ul>
@@ -437,7 +437,7 @@ import { parseSafeYaml } from '../../../functions/_lib/core/yaml.js'
 import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadGroups, loadTemplates } from '../../api/index.js'
 import { revealGroups, showToast, copyText } from '../../utils/helpers.js'
-import { subscriptionLinks, PROTOCOL_OPTIONS, withProcess, sameId, EMPTY_GROUP_NO_RESOURCES, EMPTY_GROUP_ZERO_NODES } from '../../utils/panel.js'
+import { subscriptionLinks, PROTOCOL_OPTIONS, withProcess, sameId, EMPTY_GROUP_NO_RESOURCES, EMPTY_GROUP_ZERO_NODES, previewIssuesText } from '../../utils/panel.js'
 import { groupFormIsDirty, groupFormSignature } from '../../utils/session.js'
 import { API } from '../../api/config.js'
 
@@ -561,7 +561,7 @@ async function loadChainNodes() {
     if (!resource?.url) return
     try {
       const res = await authFetch(`${API}/check`, { method: 'POST', body: { url: resource.url } })
-      if (res.success) next[item.subId] = pickedNames(item, res.data?.nodes || [])
+      if (res.success) next[String(item.subId)] = pickedNames(item, res.data?.nodes || [])
     } catch { /* 保存时仍由服务端校验 */ }
   }))
   if (ticket === chainLoad) nodeNamesBySubId.value = next
@@ -584,8 +584,8 @@ function chainNodes(current) {
   const groups = new Set(chainGroups())
   const names = []
   for (const item of store.groupForm.config || []) {
-    if (item.subId === current.subId) continue
-    for (const name of nodeNamesBySubId.value[item.subId] || []) {
+    if (sameId(item.subId, current.subId)) continue
+    for (const name of nodeNamesBySubId.value[String(item.subId)] || []) {
       if (!groups.has(name) && !names.includes(name)) names.push(name)
     }
   }
@@ -722,7 +722,7 @@ function toggleResource(r) {
 
 
 function getResourceName(subId) {
-  const r = store.resources.find(r => r.id === subId)
+  const r = store.resources.find(r => sameId(r.id, subId))
   return r ? r.name : '未知'
 }
 

@@ -26,6 +26,15 @@ function fakeDb(seed = {}) {
                         tables[RegExp.$1] = [];
                         return { success: true };
                     }
+                    if (sql.startsWith('UPDATE groups SET cached_yaml')) {
+                        const key = stmt.args[stmt.args.length - 1];
+                        const row = tables.groups.find(item => String(item.id) === String(key) || item.token === key);
+                        if (row) {
+                            row.cached_yaml = stmt.args[0];
+                            if (stmt.args.length > 2) row.output_node_count = stmt.args[1];
+                        }
+                        return { success: true };
+                    }
                     const insert = sql.match(/^INSERT INTO (subscriptions|groups|templates) \(([^)]+)\)/);
                     if (insert) {
                         const table = insert[1];
@@ -46,7 +55,18 @@ function fakeDb(seed = {}) {
                     if (sql.includes('FROM settings') || sql.toLowerCase().includes('proxy')) return tables.settings.proxy || null;
                     return null;
                 },
-                async all() { return { results: [] }; }
+                async all() {
+                    if (sql.includes('FROM groups')) {
+                        const rows = tables.groups.filter(row => !sql.includes('status = 1') || Number(row.status ?? 1) === 1);
+                        return { results: rows };
+                    }
+                    if (sql.includes('FROM subscriptions')) {
+                        const ids = new Set(stmt.args.map(Number));
+                        const rows = tables.subscriptions.filter(row => !ids.size || ids.has(Number(row.id)));
+                        return { results: rows };
+                    }
+                    return { results: [] };
+                }
             };
             return stmt;
         },
@@ -102,6 +122,17 @@ test('覆盖备份仍会删除现有数据并保留原 token', async () => {
     assert.equal(db.tables.groups.length, 1);
     assert.equal(db.tables.groups[0].token, 'keep-me');
     assert.equal(JSON.parse(db.tables.groups[0].config)[0].subId, 4);
+});
+
+test('恢复备份后会重建缓存并补上处理后的节点数', async () => {
+    const db = fakeDb();
+    await restoreBackup(db, {
+        items: [{ id: 4, name: '新节点', url: 'ss://YWVzLTI1Ni1nY206cGFzcw@1.1.1.1:8388#home' }],
+        groups: [{ id: 8, name: '新组', token: 'keep-me', config: [{ subId: 4 }], status: 1 }]
+    }, 'overwrite');
+    assert.equal(db.tables.groups.length, 1);
+    assert.equal(db.tables.groups[0].output_node_count, 1);
+    assert.ok(String(db.tables.groups[0].cached_yaml || '').includes('proxies:'));
 });
 
 test('sanitizeProxyForBackup 去掉密码字段', () => {

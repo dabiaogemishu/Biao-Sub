@@ -1,5 +1,6 @@
 import { loadProxy, normalizeProxy, saveProxy } from './proxy-settings.js';
 import { generateToken } from './core/token.js';
+import { rebuildCachesFor } from './output/render.js';
 
 export function sanitizeProxyForBackup(proxy) {
     const current = normalizeProxy({ ...(proxy || {}), password: '' });
@@ -225,6 +226,11 @@ export async function restoreBackup(db, payload, mode) {
                 password: stored.password || ''
             });
         }
+    }
+    try {
+        await rebuildCachesFor(db);
+    } catch {
+        /* 数据已写入，节点数可在下次保存或客户端拉取时补上 */
     }
     return plan;
 }

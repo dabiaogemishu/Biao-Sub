@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canSwapVisible, defaultClashTemplate, draftGroupFromResources, EMPTY_GROUP_NO_RESOURCES, EMPTY_GROUP_ZERO_NODES, failureText, formatSqliteUtc, groupCountLabel, groupNeedsAttention, groupsUsingResource, importPreviewState, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, resourceDeleteConfirmText, resourceNeedsAttention, resourceNodeCount, resourceUsageLabel, resourceUsageTitle, sameId, subscriptionLinks, subscriptionUrl, swapVisibleNeighbors, uniqueGroupName } from '../src/utils/panel.js';
+import { canSwapVisible, defaultClashTemplate, draftGroupFromResources, EMPTY_GROUP_NO_RESOURCES, EMPTY_GROUP_ZERO_NODES, failureText, formatSqliteUtc, groupCountLabel, groupNeedsAttention, groupsUsingResource, importPreviewState, issueMessage, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, previewIssuesText, resourceDeleteConfirmText, resourceNeedsAttention, resourceNodeCount, resourceUsageLabel, resourceUsageTitle, sameId, subscriptionLinks, subscriptionUrl, swapVisibleNeighbors, uniqueGroupName } from '../src/utils/panel.js';
 
 test('失败响应优先用服务端错误，否则带上 HTTP 状态', () => {
     assert.equal(failureText({ success: false, error: '拉取失败' }, 502), '拉取失败');
@@ -184,4 +184,20 @@ test('用已有资源预填聚合组时使用默认模板，并避开重名', ()
     assert.match(template.rules, /MATCH/);
     assert.match(EMPTY_GROUP_NO_RESOURCES, /还没有勾选资源/);
     assert.match(EMPTY_GROUP_ZERO_NODES, /将没有节点/);
+});
+
+
+test('预览错误会取出 message，而不是把对象直接显示出来', () => {
+    assert.equal(issueMessage({ message: '香港节点 无法导出' }), '香港节点 无法导出');
+    assert.equal(issueMessage('正则无效'), '正则无效');
+    assert.equal(issueMessage({}), '');
+    assert.equal(
+        previewIssuesText([{ message: '甲 无法导出' }, { message: '乙 无法识别' }]),
+        '甲 无法导出；乙 无法识别'
+    );
+    assert.equal(
+        previewIssuesText([{ message: '一' }, { message: '二' }, { message: '三' }, { message: '四' }]),
+        '一；二；三（还有 1 条）'
+    );
+    assert.equal(previewIssuesText([{ nope: true }, null]), '');
 });
