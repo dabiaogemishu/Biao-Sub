@@ -120,11 +120,7 @@
     </div>
     <div v-else-if="store.resources.length === 0" class="text-center py-16">
       <i class="fa-solid fa-box-open text-6xl text-adaptive-muted opacity-30 mb-4"></i>
-      <p class="text-adaptive-muted text-lg mb-4">还没有资源。先点「添加资源」粘贴节点，或点「远程订阅」导入机场链接。</p>
-      <div class="flex flex-wrap gap-2 justify-center">
-        <button class="btn btn-primary btn-sm gap-1" @click="openAddResource"><i class="fa-solid fa-plus"></i> 添加资源</button>
-        <button class="btn btn-secondary btn-sm gap-1" @click="$emit('openRemote')"><i class="fa-solid fa-globe"></i> 远程订阅</button>
-      </div>
+      <p class="text-adaptive-muted text-lg">还没有资源。先点上面的「添加资源」粘贴节点，或点「远程订阅」导入机场链接。</p>
     </div>
     <div v-else-if="filteredResources.length === 0" class="text-center py-12">
       <p class="text-adaptive-muted mb-3">没有符合筛选或搜索条件的资源</p>

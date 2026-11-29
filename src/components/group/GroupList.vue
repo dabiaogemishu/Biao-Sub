@@ -105,8 +105,7 @@
 
     <div v-if="store.groups.length === 0" class="text-center py-16">
       <i class="fa-solid fa-object-ungroup text-6xl text-adaptive-muted opacity-30 mb-4"></i>
-      <p class="text-adaptive-muted text-lg mb-4">还没有聚合组。把资源池里的节点组合起来，就能得到一条订阅链接。</p>
-      <button class="btn btn-accent btn-sm gap-1" @click="openAddGroup"><i class="fa-solid fa-plus"></i> 新建聚合组</button>
+      <p class="text-adaptive-muted text-lg">还没有聚合组。把资源池里的节点组合起来，就能得到一条订阅链接。</p>
     </div>
   </div>
 </template>
