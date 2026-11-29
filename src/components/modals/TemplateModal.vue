@@ -4,12 +4,12 @@
       <h3 class="font-bold text-xl text-adaptive-white mb-6 flex items-center gap-2">
         <i class="fa-solid fa-wand-magic-sparkles text-accent"></i> 选择配置模板
       </h3>
-      <p class="text-xs text-adaptive-muted mb-4">先选一种 Clash 配置方式，下一步再勾选要加入的节点。</p>
+      <p class="text-xs text-adaptive-muted mb-4">先选一种 Clash 配置方式，下一步再勾选要加入的节点。如果只是想尽快用起来，选「默认模板」即可。</p>
 
       <div class="grid grid-cols-2 gap-4">
         <button @click="selectTemplate('default')" class="card bg-primary/5 hover:bg-primary/10 cursor-pointer transition-all duration-300 border border-primary/20 hover:border-primary/50 p-4 text-center">
           <i class="fa-solid fa-file-shield text-3xl text-primary mb-2"></i>
-          <div class="font-bold text-adaptive-white text-sm">默认模板</div>
+          <div class="font-bold text-adaptive-white text-sm">默认模板 <span class="badge badge-xs badge-primary align-middle">推荐</span></div>
           <div class="text-xs text-adaptive-muted mt-1">已写好常用头部、Proxy 策略组和分流规则，适合直接用</div>
         </button>
         <button @click="selectTemplate('blank')" class="card bg-secondary/5 hover:bg-secondary/10 cursor-pointer transition-all duration-300 border border-secondary/20 hover:border-secondary/50 p-4 text-center">
@@ -88,6 +88,7 @@ function selectTemplate(type, template) {
   }
 
   store.templateModal.show = false
+  store.groupModal.fromDraft = false
   store.groupModal.tab = store.groupForm.clash_config.mode === 'raw' ? 'raw' : 'base'
   store.groupModal.show = true
 }

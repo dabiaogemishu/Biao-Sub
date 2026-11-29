@@ -46,7 +46,7 @@ export const useMainStore = defineStore('main', () => {
 
     // ============ 模态框状态 ============
     const resourceModal = reactive({ show: false, isEdit: false })
-    const groupModal = reactive({ show: false, isEdit: false, tab: 'base' })
+    const groupModal = reactive({ show: false, isEdit: false, tab: 'base', fromDraft: false })
     const templateModal = reactive({ show: false, showMyTemplates: false })
     const previewModal = reactive({
         show: false,

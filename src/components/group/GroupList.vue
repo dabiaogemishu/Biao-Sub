@@ -128,7 +128,12 @@
 
     <div v-if="store.groups.length === 0" class="text-center py-16">
       <i class="fa-solid fa-object-ungroup text-6xl text-adaptive-muted opacity-30 mb-4"></i>
-      <p class="text-adaptive-muted text-lg">还没有聚合组。把资源池里的节点组合起来，就能得到一条订阅链接。</p>
+      <template v-if="store.resources.length">
+        <p class="text-adaptive-muted text-lg">资源池里已有 {{ store.resources.length }} 份资源。用默认模板做成订阅，保存后就能复制链接给客户端。</p>
+        <button type="button" class="btn btn-accent btn-sm mt-4" @click="startGroupFromResources(store.resources)">用已有资源做成订阅</button>
+        <p class="text-xs text-adaptive-muted mt-3">也可以点上方「新建聚合组」，自己选模板再勾选。</p>
+      </template>
+      <p v-else class="text-adaptive-muted text-lg">还没有聚合组。请先到「资源池」添加节点或远程订阅，再回来组合成一条订阅链接。</p>
     </div>
     <div v-else-if="visibleGroups.length === 0" class="text-center py-12">
       <p class="text-adaptive-muted mb-3">没有符合条件的聚合组</p>
@@ -141,7 +146,7 @@
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadGroups } from '../../api/index.js'
-import { revealGroups } from '../../utils/helpers.js'
+import { revealGroups, startGroupFromResources } from '../../utils/helpers.js'
 import { showToast, copyText } from '../../utils/helpers.js'
 import { moveItem, processLabels, subscriptionLinks, subscriptionUrl, withProcess, mergeTrafficInfos, trafficSummary, trafficBadgeClass, formatSqliteUtc, canSwapVisible, swapVisibleNeighbors, groupNeedsAttention, groupCountLabel } from '../../utils/panel.js'
 import { API } from '../../api/config.js'
@@ -179,6 +184,7 @@ function openAddGroup() {
     clash_config: withProcess({ mode: 'generate', header: '', groups: [], rules: '', resources: [], raw_yaml: '' })
   }
   store.groupModal.isEdit = false
+  store.groupModal.fromDraft = false
   store.groupModal.tab = 'base'
   store.templateModal.show = true
 }
@@ -190,6 +196,7 @@ function openEditGroup(g) {
     clash_config: withProcess(JSON.parse(JSON.stringify(g.clash_config || { mode: 'generate', header: '', groups: [], rules: '', resources: [], raw_yaml: '' })))
   }
   store.groupModal.isEdit = true
+  store.groupModal.fromDraft = false
   store.groupModal.tab = store.groupForm.clash_config.mode === 'raw' ? 'raw' : 'base'
   store.groupModal.show = true
 }

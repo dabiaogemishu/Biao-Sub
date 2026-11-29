@@ -32,6 +32,7 @@ import { useMainStore } from './stores/main.js'
 import { loadResources, loadGroups, loadTemplates, authFetch, readSession, writeSession } from './api/index.js'
 import { clearPanelState, listsLoadedSuccessfully } from './utils/session.js'
 import { API } from './api/config.js'
+import { sameId } from './utils/panel.js'
 import { applyDocumentTheme } from './utils/theme.js'
 
 // Layout
@@ -92,7 +93,7 @@ async function handleOpenNodeSelector(resource) {
     if (res.success) {
       store.nodeSelector.nodes = res.data.nodes || []
       // 恢复已有选择
-      const configItem = store.groupForm.config.find(c => c.subId === resource.id)
+      const configItem = store.groupForm.config.find(c => sameId(c.subId, resource.id))
       if (configItem && configItem.selectedNodes) {
         store.nodeSelector.tempSelected = [...configItem.selectedNodes]
         store.nodeSelector.selected = 'custom'
@@ -119,7 +120,7 @@ async function handleOpenClashNodeSelector(groupIndex) {
   const targetConfig = store.groupForm.config
 
   for (const item of targetConfig) {
-    const resource = store.resources.find(r => r.id === item.subId)
+    const resource = store.resources.find(r => sameId(r.id, item.subId))
     if (resource) {
       try {
         const res = await authFetch(`${API}/check`, { method: 'POST', body: { url: resource.url } })

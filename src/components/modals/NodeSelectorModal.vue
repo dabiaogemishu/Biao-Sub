@@ -40,6 +40,7 @@
 </template>
 
 <script setup>
+import { sameId } from '../../utils/panel.js'
 import { useMainStore } from '../../stores/main.js'
 import { showToast } from '../../utils/helpers.js'
 
@@ -60,7 +61,7 @@ function toggleNodeSelection(idx) {
 function confirm() {
   // 更新聚合组配置中的筛选信息
   const resId = store.nodeSelector.resourceId
-  const configItem = store.groupForm.config.find(c => c.subId === resId)
+  const configItem = store.groupForm.config.find(c => sameId(c.subId, resId))
   if (configItem) {
     if (store.nodeSelector.selected === 'all') {
       delete configItem.filter

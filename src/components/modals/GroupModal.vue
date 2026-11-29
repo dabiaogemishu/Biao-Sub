@@ -39,6 +39,7 @@
           <label v-if="store.groupNameError" class="label">
             <span class="label-text-alt text-error">请输入名称</span>
           </label>
+          <p v-if="store.groupModal.fromDraft && store.groupForm.config.length" class="text-xs text-accent mt-2">已按默认模板填好，并勾选了 {{ store.groupForm.config.length }} 份资源。确认名称后保存，即可复制订阅链接。</p>
         </div>
 
         <!-- Tab: 节点配置 -->
@@ -436,7 +437,7 @@ import { parseSafeYaml } from '../../../functions/_lib/core/yaml.js'
 import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadGroups, loadTemplates } from '../../api/index.js'
 import { revealGroups, showToast, copyText } from '../../utils/helpers.js'
-import { subscriptionLinks, PROTOCOL_OPTIONS, withProcess } from '../../utils/panel.js'
+import { subscriptionLinks, PROTOCOL_OPTIONS, withProcess, sameId, EMPTY_GROUP_NO_RESOURCES, EMPTY_GROUP_ZERO_NODES } from '../../utils/panel.js'
 import { groupFormIsDirty, groupFormSignature } from '../../utils/session.js'
 import { API } from '../../api/config.js'
 
@@ -468,6 +469,7 @@ watch(() => [store.groupModal.show, store.groupForm.id], () => {
 function requestClose() {
   if (groupFormIsDirty(store.groupForm, formSnapshot.value) && !confirm('还有未保存的修改，关闭后会丢失。确定关闭吗？')) return
   store.groupModal.show = false
+  store.groupModal.fromDraft = false
 }
 
 const visibleResources = computed(() => {
@@ -477,12 +479,13 @@ const visibleResources = computed(() => {
 })
 
 const allVisibleSelected = computed(() => {
-  return visibleResources.value.length > 0 && visibleResources.value.every(item => store.groupForm.config.some(c => c.subId === item.id))
+  return visibleResources.value.length > 0 && visibleResources.value.every(item => store.groupForm.config.some(c => sameId(c.subId, item.id)))
 })
 
 function goAddResources() {
   if (groupFormIsDirty(store.groupForm, formSnapshot.value) && !confirm('还有未保存的修改，关闭后会丢失。确定关闭吗？')) return
   store.groupModal.show = false
+  store.groupModal.fromDraft = false
   store.currentTab = 'resources'
 }
 
@@ -554,7 +557,7 @@ async function loadChainNodes() {
   const ticket = ++chainLoad
   const next = {}
   await Promise.all((store.groupForm.config || []).map(async (item) => {
-    const resource = store.resources.find(entry => entry.id === item.subId)
+    const resource = store.resources.find(entry => sameId(entry.id, item.subId))
     if (!resource?.url) return
     try {
       const res = await authFetch(`${API}/check`, { method: 'POST', body: { url: resource.url } })
@@ -594,11 +597,11 @@ const emit = defineEmits(['openNodeSelector', 'openClashNodeSelector'])
 // === 全选/取消全选 ===
 function selectAllResources() {
   if (allVisibleSelected.value) {
-    const ids = new Set(visibleResources.value.map(item => item.id))
-    store.groupForm.config = store.groupForm.config.filter(item => !ids.has(item.subId))
+    const ids = new Set(visibleResources.value.map(item => String(item.id)))
+    store.groupForm.config = store.groupForm.config.filter(item => !ids.has(String(item.subId)))
   } else {
     for (const resource of visibleResources.value) {
-      if (!store.groupForm.config.some(item => item.subId === resource.id)) {
+      if (!store.groupForm.config.some(item => sameId(item.subId, resource.id))) {
         store.groupForm.config.push({ subId: resource.id, name: resource.name })
       }
     }
@@ -627,9 +630,9 @@ async function initConfigSortable() {
       ghostClass: 'sortable-ghost',
       onEnd: () => {
         const els = Array.from(selectedResourceListRef.value.children)
-        const newOrder = els.map(el => parseInt(el.dataset.subId))
+        const newOrder = els.map(el => el.dataset.subId)
         const oldConfig = [...store.groupForm.config]
-        store.groupForm.config = newOrder.map(subId => oldConfig.find(c => c.subId === subId)).filter(Boolean)
+        store.groupForm.config = newOrder.map(subId => oldConfig.find(c => sameId(c.subId, subId))).filter(Boolean)
       }
     })
   } catch (e) { console.error('Config sortable init failed:', e) }
@@ -704,11 +707,11 @@ function clearUploadedFile() {
 }
 
 function isResourceSelected(id) {
-  return store.groupForm.config.some(c => c.subId === id)
+  return store.groupForm.config.some(c => sameId(c.subId, id))
 }
 
 function toggleResource(r) {
-  const idx = store.groupForm.config.findIndex(c => c.subId === r.id)
+  const idx = store.groupForm.config.findIndex(c => sameId(c.subId, r.id))
   if (idx === -1) {
     store.groupForm.config.push({ subId: r.id, name: r.name })
   } else {
@@ -750,7 +753,25 @@ async function saveGroup() {
     return
   }
   if (!(store.groupForm.config || []).length) {
-    if (!confirm('还没有勾选资源，保存后这条订阅里会是空的。确定继续吗？')) return
+    if (!confirm(EMPTY_GROUP_NO_RESOURCES)) return
+  } else {
+    store.submitting = true
+    try {
+      const preview = await authFetch(`${API}/groups/preview`, {
+        method: 'POST',
+        body: {
+          config: store.groupForm.config,
+          clash_config: withProcess(store.groupForm.clash_config)
+        }
+      })
+      if (preview.success && Number(preview.data?.count) === 0) {
+        store.submitting = false
+        if (!confirm(EMPTY_GROUP_ZERO_NODES)) return
+      }
+    } catch {
+      /* 预览失败时不挡住保存 */
+    }
+    store.submitting = false
   }
   store.groupNameError = false
   store.submitting = true
@@ -774,6 +795,7 @@ async function saveGroup() {
 
     showToast(creating ? '聚合组已创建。把订阅链接复制到客户端即可。' : '修改成功')
     store.groupModal.show = false
+    store.groupModal.fromDraft = false
     await loadGroups()
     if (creating) {
       const createdId = res.id || store.groups.find(item => item.token === res.token)?.id
@@ -799,11 +821,7 @@ async function refreshToken() {
     store.groupForm.token = res.token
     const links = subscriptionLinks(window.location.origin, res.token)
     refreshedLinks.value = links
-    let copied = false
-    try {
-      await navigator.clipboard.writeText(links.clash)
-      copied = true
-    } catch { copied = false }
+    const copied = await copyText(links.clash)
     showToast(copied ? '订阅链接已更换，新的 Clash 链接已复制' : '订阅链接已更换，请复制下方新链接')
   } catch (e) { showToast(e.message || '更换订阅链接失败', 'error') }
 }

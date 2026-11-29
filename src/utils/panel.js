@@ -1,6 +1,7 @@
 import { defaultProcess, normalizeProcess, processIsActive, processLabels, PROTOCOL_OPTIONS, typeLabel } from '../../functions/_lib/output/process.js'
 import { hasTrafficInfo, mergeTrafficInfos, readTrafficInfo, trafficAlert, trafficBadgeClass, trafficSummary } from '../../functions/_lib/subscribe/traffic.js'
 import { joinSubscriptionText } from '../../functions/_lib/subscribe/store.js'
+import { defaultHeader, defaultRules } from '../api/config.js'
 
 export { defaultProcess, normalizeProcess, processIsActive, processLabels, PROTOCOL_OPTIONS, typeLabel, joinSubscriptionText, hasTrafficInfo, mergeTrafficInfos, readTrafficInfo, trafficAlert, trafficBadgeClass, trafficSummary }
 
@@ -266,3 +267,43 @@ export function groupCountLabel(group) {
     if (hasCount) return resources ? `${count}个节点 · ${resources}个资源` : `${count}个节点`
     return `${resources}个资源`
 }
+
+
+export function sameId(a, b) {
+    if (a == null || b == null || a === '' || b === '') return false
+    return String(a) === String(b)
+}
+
+export function uniqueGroupName(desired, groups) {
+    const base = String(desired || '').trim() || '未命名聚合'
+    const taken = new Set((Array.isArray(groups) ? groups : []).map(group => String(group?.name || '')))
+    if (!taken.has(base)) return base
+    let index = 2
+    while (taken.has(`${base} ${index}`)) index += 1
+    return `${base} ${index}`
+}
+
+export function defaultClashTemplate() {
+    return withProcess({
+        mode: 'generate',
+        header: defaultHeader,
+        groups: [{ name: 'Proxy', type: 'select', proxies: [], useAllProxies: true }],
+        rules: defaultRules,
+        resources: [],
+        raw_yaml: ''
+    })
+}
+
+export function draftGroupFromResources(resources, existingGroups) {
+    const rows = (Array.isArray(resources) ? resources : []).filter(item => item && item.id != null && item.id !== '')
+    const desired = rows.length === 1 ? (rows[0].name || '未命名聚合') : '我的订阅'
+    return {
+        id: null,
+        name: uniqueGroupName(desired, existingGroups),
+        config: rows.map(item => ({ subId: item.id, name: item.name })),
+        clash_config: defaultClashTemplate()
+    }
+}
+
+export const EMPTY_GROUP_NO_RESOURCES = '还没有勾选资源，保存后这条订阅里会是空的。确定继续吗？'
+export const EMPTY_GROUP_ZERO_NODES = '按当前勾选和处理规则，这条订阅里将没有节点。确定仍要保存吗？'

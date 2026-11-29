@@ -41,6 +41,7 @@ export function clearPanelState(store) {
     store.groupModal.show = false
     store.groupModal.isEdit = false
     store.groupModal.tab = 'base'
+    store.groupModal.fromDraft = false
     store.templateModal.show = false
     store.templateModal.showMyTemplates = false
     store.settingsModal.show = false

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canSwapVisible, failureText, formatSqliteUtc, groupCountLabel, groupNeedsAttention, groupsUsingResource, importPreviewState, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, resourceDeleteConfirmText, resourceNeedsAttention, resourceNodeCount, resourceUsageLabel, resourceUsageTitle, subscriptionLinks, subscriptionUrl, swapVisibleNeighbors } from '../src/utils/panel.js';
+import { canSwapVisible, defaultClashTemplate, draftGroupFromResources, EMPTY_GROUP_NO_RESOURCES, EMPTY_GROUP_ZERO_NODES, failureText, formatSqliteUtc, groupCountLabel, groupNeedsAttention, groupsUsingResource, importPreviewState, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, resourceDeleteConfirmText, resourceNeedsAttention, resourceNodeCount, resourceUsageLabel, resourceUsageTitle, sameId, subscriptionLinks, subscriptionUrl, swapVisibleNeighbors, uniqueGroupName } from '../src/utils/panel.js';
 
 test('失败响应优先用服务端错误，否则带上 HTTP 状态', () => {
     assert.equal(failureText({ success: false, error: '拉取失败' }, 502), '拉取失败');
@@ -153,4 +153,35 @@ test('聚合组卡片优先展示已缓存的处理后节点数', () => {
     assert.equal(groupCountLabel({ config: [], output_node_count: 0 }), '0个节点');
     assert.equal(groupCountLabel({ clash_config: { mode: 'raw' } }), '托管 YAML');
     assert.equal(groupCountLabel({ clash_config: { mode: 'raw' }, output_node_count: 3 }), '托管 YAML · 3个节点');
+});
+
+
+test('编号比较不区分数字和字符串，空值不相等', () => {
+    assert.equal(sameId(1, '1'), true);
+    assert.equal(sameId(1, 1), true);
+    assert.equal(sameId('8', 9), false);
+    assert.equal(sameId(null, 0), false);
+    assert.equal(sameId('', ''), false);
+});
+
+test('用已有资源预填聚合组时使用默认模板，并避开重名', () => {
+    assert.equal(uniqueGroupName('家用', [{ name: '家用' }, { name: '家用 2' }]), '家用 3');
+    assert.equal(uniqueGroupName('  ', []), '未命名聚合');
+    const one = draftGroupFromResources([{ id: 8, name: '机场A' }], [{ name: '机场A' }]);
+    assert.equal(one.name, '机场A 2');
+    assert.deepEqual(one.config, [{ subId: 8, name: '机场A' }]);
+    assert.equal(one.clash_config.mode, 'generate');
+    assert.equal(one.clash_config.groups[0].name, 'Proxy');
+    assert.equal(one.clash_config.groups[0].useAllProxies, true);
+    const many = draftGroupFromResources([
+        { id: 1, name: '甲' },
+        { id: '2', name: '乙' }
+    ], []);
+    assert.equal(many.name, '我的订阅');
+    assert.equal(many.config.length, 2);
+    const template = defaultClashTemplate();
+    assert.match(template.header, /mixed-port/);
+    assert.match(template.rules, /MATCH/);
+    assert.match(EMPTY_GROUP_NO_RESOURCES, /还没有勾选资源/);
+    assert.match(EMPTY_GROUP_ZERO_NODES, /将没有节点/);
 });

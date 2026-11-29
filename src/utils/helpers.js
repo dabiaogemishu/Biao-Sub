@@ -1,5 +1,5 @@
 import { useMainStore } from '../stores/main.js'
-import { nextResourceView } from './panel.js'
+import { draftGroupFromResources, nextResourceView } from './panel.js'
 
 let toastSeq = 0
 const highlightTimers = {}
@@ -31,6 +31,18 @@ export function revealResources(saved) {
     store.resourceQuery = next.query
     store.currentTab = 'resources'
     if (rows.length) setHighlight('resources', rows.map(row => row.id))
+}
+
+export function startGroupFromResources(resources) {
+    const store = useMainStore()
+    store.groupForm = draftGroupFromResources(resources, store.groups)
+    store.groupModal.isEdit = false
+    store.groupModal.fromDraft = true
+    store.groupModal.tab = 'base'
+    store.groupNameError = false
+    store.templateModal.show = false
+    store.currentTab = 'groups'
+    store.groupModal.show = true
 }
 
 export function revealGroups(ids) {

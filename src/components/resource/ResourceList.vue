@@ -28,6 +28,12 @@
       </div>
     </div>
     <p class="text-xs text-adaptive-muted mb-3">「添加资源」用来粘贴节点链接；「远程订阅」用来填写机场订阅地址。要给客户端用时，再到「聚合组」里组合并复制链接。</p>
+    <div v-if="store.resources.length && !store.groups.length" class="alert border border-accent/30 bg-accent/10 text-adaptive-white mb-4 py-3">
+      <div class="flex flex-wrap items-center gap-2 w-full">
+        <span class="text-sm flex-1 min-w-[16rem]">资源已经在资源池里了。要给客户端用，还需要做成一条订阅链接。</span>
+        <button type="button" class="btn btn-accent btn-sm" @click="startGroupFromResources(store.resources)">用已有资源做成订阅</button>
+      </div>
+    </div>
     <!-- 筛选按钮 -->
     <div class="flex gap-2 mb-4 flex-wrap">
       <button class="btn btn-xs gap-1" :class="store.resourceFilter === 'all' ? 'btn-primary' : 'btn-ghost border border-panel-border'" @click="store.resourceFilter = 'all'">
@@ -111,6 +117,9 @@
               </button>
               <button type="button" @click="openPreview(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="查看、改名、排序、删除里面的节点，节点组还可以追加链接" title="查看、改名、排序、删除里面的节点" aria-label="查看这份资源里的节点">
                 <i class="fa-solid fa-eye"></i>
+              </button>
+              <button type="button" v-if="!store.batchMode" @click.stop="startGroupFromResources([r])" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="用默认模板把这份资源做成一条订阅，保存后即可复制链接" title="用默认模板把这份资源做成一条订阅，保存后即可复制链接" aria-label="用这份资源做成订阅">
+                <i class="fa-solid fa-link"></i>
               </button>
               <button type="button" @click="openEditResource(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" :data-tip="r.type === 'group' ? '改名称，或追加节点链接' : r.type === 'remote' ? '改这份远程订阅的名称' : '编辑这份资源'" :title="r.type === 'group' ? '改名称，或追加节点链接' : r.type === 'remote' ? '改这份远程订阅的名称' : '编辑这份资源'" :aria-label="r.type === 'group' ? '改名称，或追加节点链接' : r.type === 'remote' ? '改这份远程订阅的名称' : '编辑这份资源'">
                 <i class="fa-solid fa-pen"></i>
