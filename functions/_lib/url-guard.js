@@ -167,3 +167,74 @@ export function assertSafeHttpUrl(input, base) {
     }
     return url;
 }
+
+export const DOH_ENDPOINT = 'https://cloudflare-dns.com/dns-query';
+
+export function addressesFromDoH(data) {
+    const answers = Array.isArray(data?.Answer) ? data.Answer : [];
+    const addresses = [];
+    for (const answer of answers) {
+        const type = Number(answer?.type);
+        if (type !== 1 && type !== 28) continue;
+        const ip = String(answer.data || '').trim();
+        if (ip) addresses.push(ip);
+    }
+    return addresses;
+}
+
+export function isLiteralIpHostname(host) {
+    const hostname = normalizeHostname(host);
+    if (!hostname) return false;
+    if (isBlockedIPv4(hostname) || ipv4ToInt(hostname) != null) return true;
+    return hostname.includes(':');
+}
+
+export function addressesAreBlocked(addresses) {
+    for (const value of addresses || []) {
+        const ip = normalizeHostname(value);
+        if (!ip) continue;
+        if (isBlockedIPv4(ip) || (ip.includes(':') && isBlockedIPv6(ip))) return true;
+    }
+    return false;
+}
+
+export async function lookupPublicAddresses(hostname, dnsFetch = fetch, timeoutMs = 2500) {
+    const name = normalizeHostname(hostname);
+    if (!name || isLiteralIpHostname(name)) return [];
+    const addresses = [];
+    for (const type of ['A', 'AAAA']) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), timeoutMs);
+        try {
+            const url = `${DOH_ENDPOINT}?name=${encodeURIComponent(name)}&type=${type}`;
+            const response = await dnsFetch(url, {
+                headers: { Accept: 'application/dns-json' },
+                signal: controller.signal
+            });
+            if (!response?.ok) continue;
+            const data = await response.json();
+            addresses.push(...addressesFromDoH(data));
+        } catch {
+            // DoH 失败时不拦截，避免误伤正常机场地址
+        } finally {
+            clearTimeout(timer);
+        }
+    }
+    return addresses;
+}
+
+export async function assertResolvedSafe(input, deps = {}) {
+    const url = input instanceof URL ? input : parseHttpUrl(input);
+    const hostname = normalizeHostname(url.hostname);
+    if (!hostname || isLiteralIpHostname(hostname)) return url;
+    const lookup = deps.lookup || ((name) => lookupPublicAddresses(name, deps.dnsFetch || fetch));
+    let addresses;
+    try {
+        addresses = await lookup(hostname);
+    } catch (error) {
+        if (error instanceof UnsafeSubscriptionUrlError) throw error;
+        return url;
+    }
+    if (addressesAreBlocked(addresses)) throw new UnsafeSubscriptionUrlError();
+    return url;
+}

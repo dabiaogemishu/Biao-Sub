@@ -47,6 +47,34 @@ export function moveItem(list, oldIndex, newIndex) {
     return next
 }
 
+export function canSwapVisible(visibleIds, id, direction) {
+    const vis = (Array.isArray(visibleIds) ? visibleIds : []).map(value => String(value))
+    const from = vis.indexOf(String(id))
+    const to = from + Number(direction)
+    return from >= 0 && to >= 0 && to < vis.length
+}
+
+// Swap one visible item with its visible neighbor, keeping hidden rows in place.
+export function swapVisibleNeighbors(list, visibleIds, id, direction) {
+    const rows = Array.isArray(list) ? list.slice() : []
+    const vis = (Array.isArray(visibleIds) ? visibleIds : []).map(value => String(value))
+    const from = vis.indexOf(String(id))
+    const to = from + Number(direction)
+    if (from < 0 || to < 0 || to >= vis.length) return rows
+    const a = vis[from]
+    const b = vis[to]
+    const rowOf = (key) => rows.find(item => String(item.id) === key)
+    const left = rowOf(a)
+    const right = rowOf(b)
+    if (!left || !right) return rows
+    return rows.map(item => {
+        const sid = String(item.id)
+        if (sid === a) return right
+        if (sid === b) return left
+        return item
+    })
+}
+
 // 刚写入的行可能还没出现在紧接着的列表请求里。按 id 补回，并沿用列表的 sort_order、id 顺序。
 export function mergeSavedResources(current, saved) {
     const rows = (Array.isArray(saved) ? saved : []).filter(row => row && row.id != null && row.id !== '')

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { failureText, formatSqliteUtc, importPreviewState, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, resourceNodeCount, subscriptionLinks, subscriptionUrl } from '../src/utils/panel.js';
+import { canSwapVisible, failureText, formatSqliteUtc, importPreviewState, joinSubscriptionText, mergeSavedResources, moveItem, nextResourceView, patchNodeCount, resourceNodeCount, subscriptionLinks, subscriptionUrl, swapVisibleNeighbors } from '../src/utils/panel.js';
 
 test('失败响应优先用服务端错误，否则带上 HTTP 状态', () => {
     assert.equal(failureText({ success: false, error: '拉取失败' }, 502), '拉取失败');
@@ -90,3 +90,15 @@ test('nextResourceView 在新资源会被筛选或搜索挡住时自动放开', 
     const mixed = [{ id: 1, name: '自建', type: 'node' }, { id: 2, name: '一组', type: 'group' }];
     assert.deepEqual(nextResourceView('remote', '', mixed), { filter: 'all', query: '' });
 });
+
+test('筛选后上移下移只与可见项对调，隐藏项保持原位', () => {
+    const list = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
+    const visible = [1, 3, 4];
+    assert.equal(canSwapVisible(visible, 3, -1), true);
+    assert.equal(canSwapVisible(visible, 1, -1), false);
+    assert.equal(canSwapVisible(visible, 4, 1), false);
+    assert.deepEqual(swapVisibleNeighbors(list, visible, 3, -1).map(item => item.id), [3, 2, 1, 4]);
+    assert.deepEqual(swapVisibleNeighbors(list, visible, 3, 1).map(item => item.id), [1, 2, 4, 3]);
+    assert.deepEqual(swapVisibleNeighbors(list, visible, 1, -1).map(item => item.id), [1, 2, 3, 4]);
+});
+

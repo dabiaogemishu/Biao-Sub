@@ -6,7 +6,7 @@ import { rebuildCachesFor } from './output/render.js';
 import { validateEnabledProxy } from './proxy-settings.js';
 import { DEFAULT_UA, fetchViaProxy, sanitizeUserAgent } from './socks5.js';
 import { GENERIC_REMOTE_ERROR, REMOTE_DENIED_ERROR, REMOTE_REDIRECT_LIMIT_ERROR, REMOTE_TIMEOUT_ERROR } from './safe-error.js';
-import { assertSafeHttpUrl } from './url-guard.js';
+import { assertResolvedSafe, assertSafeHttpUrl } from './url-guard.js';
 import { withRefreshMeta } from './subscribe/traffic.js';
 
 export function rowToSubscription(row) {
@@ -73,6 +73,7 @@ export async function fetchSubscription(url, ua, proxy, deps) {
         return fetchViaProxy(url, safeUa, proxy, deps);
     }
     let current = assertSafeHttpUrl(url);
+    await assertResolvedSafe(current, deps);
     const doFetch = deps?.fetch || fetch;
     const timeoutMs = deps?.timeoutMs || 15000;
     for (let hop = 0; hop < 5; hop++) {
@@ -91,6 +92,7 @@ export async function fetchSubscription(url, ua, proxy, deps) {
                 const location = response.headers.get('location') || response.headers.get('Location');
                 if (!location) throw new Error(GENERIC_REMOTE_ERROR);
                 current = assertSafeHttpUrl(location, current);
+                await assertResolvedSafe(current, deps);
                 continue;
             }
             if (response.status === 401 || response.status === 403) {

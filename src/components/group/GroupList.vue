@@ -20,9 +20,17 @@
         :data-id="g.id">
         <div class="card-body p-3 sm:p-5">
           <div class="flex items-start gap-2 sm:gap-3">
-            <!-- 拖拽手柄 -->
-            <div class="drag-handle pt-1 opacity-30 group-hover:opacity-100 transition-opacity">
-              <i class="fa-solid fa-grip-vertical text-adaptive-muted"></i>
+            <!-- 拖拽手柄与上移下移 -->
+            <div class="flex flex-col items-center gap-0.5 pt-0.5 flex-shrink-0">
+              <div class="drag-handle hidden sm:block opacity-30 group-hover:opacity-100 transition-opacity cursor-grab" title="拖拽排序">
+                <i class="fa-solid fa-grip-vertical text-adaptive-muted"></i>
+              </div>
+              <button type="button" class="btn btn-ghost btn-xs btn-square min-h-0 h-6 w-6" :disabled="!canMoveGroup(g, -1)" @click.stop="moveGroup(g, -1)" aria-label="上移这个聚合组" title="上移">
+                <i class="fa-solid fa-chevron-up text-[10px]"></i>
+              </button>
+              <button type="button" class="btn btn-ghost btn-xs btn-square min-h-0 h-6 w-6" :disabled="!canMoveGroup(g, 1)" @click.stop="moveGroup(g, 1)" aria-label="下移这个聚合组" title="下移">
+                <i class="fa-solid fa-chevron-down text-[10px]"></i>
+              </button>
             </div>
             <!-- 图标 -->
             <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-accent/20 text-accent flex items-center justify-center flex-shrink-0">
@@ -66,19 +74,19 @@
             </div>
             <!-- 操作按钮 -->
             <div class="flex gap-1 flex-shrink-0">
-              <button type="button" @click="showGroupQr(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="显示订阅二维码，或下载订阅文件" aria-label="显示订阅二维码或下载订阅文件">
+              <button type="button" @click="showGroupQr(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="显示订阅二维码，或下载订阅文件" title="显示订阅二维码，或下载订阅文件" aria-label="显示订阅二维码或下载订阅文件">
                 <i class="fa-solid fa-qrcode"></i>
               </button>
-              <button type="button" @click="copyGroup(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="复制成一个新的聚合组，订阅链接会重新生成" aria-label="复制成新的聚合组">
+              <button type="button" @click="copyGroup(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="复制成一个新的聚合组，订阅链接会重新生成" title="复制成一个新的聚合组，订阅链接会重新生成" aria-label="复制成新的聚合组">
                 <i class="fa-solid fa-clone"></i>
               </button>
-              <button type="button" @click="toggleGroupStatus(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" :data-tip="isPaused(g) ? '恢复这个聚合组的订阅' : '暂停后，客户端暂时拉不到这条订阅'" :aria-label="isPaused(g) ? '恢复这个聚合组的订阅' : '暂停这个聚合组的订阅'">
+              <button type="button" @click="toggleGroupStatus(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" :data-tip="isPaused(g) ? '恢复这个聚合组的订阅' : '暂停后，客户端暂时拉不到这条订阅'" :title="isPaused(g) ? '恢复这个聚合组的订阅' : '暂停后，客户端暂时拉不到这条订阅'" :aria-label="isPaused(g) ? '恢复这个聚合组的订阅' : '暂停这个聚合组的订阅'">
                 <i :class="isPaused(g) ? 'fa-solid fa-play' : 'fa-solid fa-pause'"></i>
               </button>
-              <button type="button" @click="openEditGroup(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="编辑这个聚合组" aria-label="编辑这个聚合组">
+              <button type="button" @click="openEditGroup(g)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="编辑这个聚合组" title="编辑这个聚合组" aria-label="编辑这个聚合组">
                 <i class="fa-solid fa-pen"></i>
               </button>
-              <button type="button" @click="deleteGroup(g.id)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm text-error tooltip" data-tip="删除这个聚合组" aria-label="删除这个聚合组">
+              <button type="button" @click="deleteGroup(g.id)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm text-error tooltip" data-tip="删除这个聚合组" title="删除这个聚合组" aria-label="删除这个聚合组">
                 <i class="fa-solid fa-trash"></i>
               </button>
             </div>
@@ -130,7 +138,7 @@ import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadGroups } from '../../api/index.js'
 import { revealGroups } from '../../utils/helpers.js'
 import { showToast, copyText } from '../../utils/helpers.js'
-import { moveItem, processLabels, subscriptionLinks, subscriptionUrl, withProcess, mergeTrafficInfos, trafficSummary, trafficBadgeClass, formatSqliteUtc } from '../../utils/panel.js'
+import { moveItem, processLabels, subscriptionLinks, subscriptionUrl, withProcess, mergeTrafficInfos, trafficSummary, trafficBadgeClass, formatSqliteUtc, canSwapVisible, swapVisibleNeighbors } from '../../utils/panel.js'
 import { API } from '../../api/config.js'
 import { defaultHeader, defaultRules } from '../../api/config.js'
 
@@ -221,6 +229,31 @@ function accessLabel(group) {
   if (count && when) return `${count}次 · 最近 ${when}`
   if (count) return `${count}次`
   return when ? `最近 ${when}` : ''
+}
+
+function visibleGroupIds() {
+  return visibleGroups.value.map(item => item.id)
+}
+
+function canMoveGroup(group, direction) {
+  return canSwapVisible(visibleGroupIds(), group.id, direction)
+}
+
+async function moveGroup(group, direction) {
+  const next = swapVisibleNeighbors(store.groups, visibleGroupIds(), group.id, direction)
+  if (next.map(item => item.id).join() === store.groups.map(item => item.id).join()) return
+  const previous = store.groups
+  store.groups = next
+  try {
+    const res = await authFetch(`${API}/groups/reorder`, { method: 'POST', body: { order: next.map(item => item.id) } })
+    if (!res.success) {
+      store.groups = previous
+      showToast(res.error || '排序保存失败', 'error')
+    }
+  } catch {
+    store.groups = previous
+    showToast('排序保存失败', 'error')
+  }
 }
 
 function currentSubUrl(token, format) {

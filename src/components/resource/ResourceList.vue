@@ -58,9 +58,17 @@
                 :checked="store.selectedResources.includes(r.id)"
                 @change="toggleSelect(r.id)" />
             </div>
-            <!-- 拖拽手柄 -->
-            <div v-if="!store.batchMode" class="drag-handle pt-1 opacity-30 group-hover:opacity-100 transition-opacity">
-              <i class="fa-solid fa-grip-vertical text-adaptive-muted"></i>
+            <!-- 拖拽手柄与上移下移 -->
+            <div v-if="!store.batchMode" class="flex flex-col items-center gap-0.5 pt-0.5 flex-shrink-0">
+              <div class="drag-handle hidden sm:block opacity-30 group-hover:opacity-100 transition-opacity cursor-grab" title="拖拽排序">
+                <i class="fa-solid fa-grip-vertical text-adaptive-muted"></i>
+              </div>
+              <button type="button" class="btn btn-ghost btn-xs btn-square min-h-0 h-6 w-6" :disabled="!canMoveResource(r, -1)" @click.stop="moveResource(r, -1)" aria-label="上移这份资源" title="上移">
+                <i class="fa-solid fa-chevron-up text-[10px]"></i>
+              </button>
+              <button type="button" class="btn btn-ghost btn-xs btn-square min-h-0 h-6 w-6" :disabled="!canMoveResource(r, 1)" @click.stop="moveResource(r, 1)" aria-label="下移这份资源" title="下移">
+                <i class="fa-solid fa-chevron-down text-[10px]"></i>
+              </button>
             </div>
             <!-- 图标 -->
             <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center flex-shrink-0"
@@ -89,19 +97,19 @@
             </div>
             <!-- 操作按钮 -->
             <div class="flex gap-1 sm:gap-1 flex-shrink-0">
-              <button type="button" v-if="r.type === 'remote'" @click="$emit('refreshRemote', r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="重新拉取这份机场订阅的最新节点" aria-label="刷新这份远程订阅">
+              <button type="button" v-if="r.type === 'remote'" @click="$emit('refreshRemote', r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="重新拉取这份机场订阅的最新节点" title="重新拉取这份机场订阅的最新节点" aria-label="刷新这份远程订阅">
                 <i class="fa-solid fa-rotate"></i>
               </button>
-              <button type="button" v-if="r.type === 'group'" @click="openAppendGroup(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="向这个节点组追加节点链接" aria-label="向这个节点组追加节点链接">
+              <button type="button" v-if="r.type === 'group'" @click="openAppendGroup(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="向这个节点组追加节点链接" title="向这个节点组追加节点链接" aria-label="向这个节点组追加节点链接">
                 <i class="fa-solid fa-plus"></i>
               </button>
-              <button type="button" @click="openPreview(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="查看、改名、排序、删除里面的节点，节点组还可以追加链接" aria-label="查看这份资源里的节点">
+              <button type="button" @click="openPreview(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" data-tip="查看、改名、排序、删除里面的节点，节点组还可以追加链接" title="查看、改名、排序、删除里面的节点" aria-label="查看这份资源里的节点">
                 <i class="fa-solid fa-eye"></i>
               </button>
-              <button type="button" @click="openEditResource(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" :data-tip="r.type === 'group' ? '改名称，或追加节点链接' : r.type === 'remote' ? '改这份远程订阅的名称' : '编辑这份资源'" :aria-label="r.type === 'group' ? '改名称，或追加节点链接' : r.type === 'remote' ? '改这份远程订阅的名称' : '编辑这份资源'">
+              <button type="button" @click="openEditResource(r)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm tooltip" :data-tip="r.type === 'group' ? '改名称，或追加节点链接' : r.type === 'remote' ? '改这份远程订阅的名称' : '编辑这份资源'" :title="r.type === 'group' ? '改名称，或追加节点链接' : r.type === 'remote' ? '改这份远程订阅的名称' : '编辑这份资源'" :aria-label="r.type === 'group' ? '改名称，或追加节点链接' : r.type === 'remote' ? '改这份远程订阅的名称' : '编辑这份资源'">
                 <i class="fa-solid fa-pen"></i>
               </button>
-              <button type="button" @click="deleteResource(r.id)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm text-error tooltip" data-tip="删除这份资源" aria-label="删除这份资源">
+              <button type="button" @click="deleteResource(r.id)" class="btn btn-circle btn-ghost btn-xs sm:btn-sm text-error tooltip" data-tip="删除这份资源" title="删除这份资源" aria-label="删除这份资源">
                 <i class="fa-solid fa-trash"></i>
               </button>
             </div>
@@ -133,7 +141,7 @@
 import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadResources, openResourcePreview } from '../../api/index.js'
-import { trafficSummary, trafficBadgeClass, refreshStatusText } from '../../utils/panel.js'
+import { trafficSummary, trafficBadgeClass, refreshStatusText, canSwapVisible, swapVisibleNeighbors, moveItem } from '../../utils/panel.js'
 import { showToast } from '../../utils/helpers.js'
 import { API } from '../../api/config.js'
 
@@ -173,6 +181,35 @@ function trafficText(r) {
 
 function trafficClass(r) {
   return trafficBadgeClass(r?.info)
+}
+
+function visibleResourceIds() {
+  return filteredResources.value.map(item => item.id)
+}
+
+function isResourceViewFiltered() {
+  return store.resourceFilter !== 'all' || Boolean(String(store.resourceQuery || '').trim())
+}
+
+function canMoveResource(r, direction) {
+  return canSwapVisible(visibleResourceIds(), r.id, direction)
+}
+
+async function moveResource(r, direction) {
+  const next = swapVisibleNeighbors(store.resources, visibleResourceIds(), r.id, direction)
+  if (next.map(item => item.id).join() === store.resources.map(item => item.id).join()) return
+  const previous = store.resources
+  store.resources = next
+  try {
+    const res = await authFetch(`${API}/subs/reorder`, { method: 'POST', body: { order: next.map(item => item.id) } })
+    if (!res.success) {
+      store.resources = previous
+      showToast(res.error || '排序保存失败', 'error')
+    }
+  } catch {
+    store.resources = previous
+    showToast('排序保存失败', 'error')
+  }
 }
 
 function refreshText(r) {
@@ -292,19 +329,36 @@ async function batchDelete() {
 // Sortable
 let sortableInstance = null
 async function initSortable() {
-  if (!resourceListRef.value) return
+  if (sortableInstance) {
+    sortableInstance.destroy()
+    sortableInstance = null
+  }
+  if (!resourceListRef.value || store.batchMode || isResourceViewFiltered()) return
   try {
     const { default: Sortable } = await import('sortablejs')
-    if (sortableInstance) sortableInstance.destroy()
     sortableInstance = new Sortable(resourceListRef.value, {
       handle: '.drag-handle',
       animation: 150,
       ghostClass: 'sortable-ghost',
       dragClass: 'sortable-drag',
-      onEnd: async () => {
-        const order = Array.from(resourceListRef.value.children).map(el => parseInt(el.dataset.id))
-        try { await authFetch(`${API}/subs/reorder`, { method: 'POST', body: { order } }) }
-        catch (e) { console.error(e) }
+      onEnd: async (evt) => {
+        if (store.batchMode || isResourceViewFiltered()) return
+        if (evt.oldIndex == null || evt.newIndex == null || evt.oldIndex === evt.newIndex) return
+        const previous = store.resources.slice()
+        const ordered = moveItem(previous, evt.oldIndex, evt.newIndex)
+        store.resources = ordered
+        try {
+          const res = await authFetch(`${API}/subs/reorder`, { method: 'POST', body: { order: ordered.map(item => item.id) } })
+          if (!res.success) {
+            store.resources = previous
+            showToast(res.error || '排序保存失败', 'error')
+          }
+        } catch (e) {
+          store.resources = previous
+          showToast('排序保存失败', 'error')
+        }
+        await nextTick()
+        initSortable()
       }
     })
   } catch (e) { console.error('Sortable init failed:', e) }
@@ -320,5 +374,8 @@ async function scrollToHighlighted() {
 
 onMounted(() => { nextTick(initSortable) })
 watch(() => store.resources.length, () => { nextTick(initSortable) })
+watch(() => store.resourceQuery, () => { nextTick(initSortable) })
+watch(() => store.resourceFilter, () => { nextTick(initSortable) })
+watch(() => store.batchMode, () => { nextTick(initSortable) })
 watch(() => store.highlightedResourceIds.slice(), () => { scrollToHighlighted() })
 </script>

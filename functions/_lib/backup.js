@@ -16,7 +16,19 @@ export function hasProxyConfig(proxy) {
     return Boolean(proxy.enabled || proxy.host || proxy.username);
 }
 
+export const ENCRYPTED_BACKUP_ERROR = '这是加密备份，请先在面板里用口令解密后再导入';
+
+export function isEncryptedBackupPayload(payload) {
+    return Boolean(
+        payload
+        && typeof payload === 'object'
+        && payload.encrypted === true
+        && (payload.ciphertext || payload.kind === 'biaosub-backup')
+    );
+}
+
 export function planRestore(payload, mode) {
+    if (isEncryptedBackupPayload(payload)) throw new Error(ENCRYPTED_BACKUP_ERROR);
     const action = mode === 'append' ? 'append' : 'overwrite';
     const proxy = payload?.proxy && typeof payload.proxy === 'object'
         ? sanitizeProxyForBackup(payload.proxy)

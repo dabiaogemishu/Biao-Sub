@@ -134,7 +134,7 @@ function mockSocksConnect(options = {}) {
         events.tlsHosts.push(hostname);
         return createSocket('tls');
     }
-    return { connect, upgradeTls, events };
+    return { connect, upgradeTls, events, lookup: async () => [] };
 }
 
 function encoderBytes(text) {
@@ -253,7 +253,7 @@ test('握手失败、认证失败和目标连接失败有明确中文错误，�
 test('连不上落地节点时说明 Cloudflare 的地址限制', async () => {
     const connect = () => { throw new Error('proxy request failed, cannot connect to the specified address'); };
     await assert.rejects(
-        fetchViaProxy('https://airport.example/a', 'ua', proxy, { connect, upgradeTls() { throw new Error('不应升级'); } }),
+        fetchViaProxy('https://airport.example/a', 'ua', proxy, { connect, upgradeTls() { throw new Error('不应升级'); }, lookup: async () => [] }),
         /公网落地节点/
     );
 });
@@ -265,8 +265,8 @@ test('未启用或未配置代理时直接获取，不打开 SOCKS 连接', asyn
         return new Response('direct', { status: 200, headers: { 'subscription-userinfo': 'upload=0; download=1; total=2; expire=3' } });
     };
     const connect = () => { throw new Error('不应连接代理'); };
-    const direct = await fetchSubscription('https://airport.example/sub', 'ua', { enabled: false }, { fetch: fetchImpl, connect });
-    const missing = await fetchSubscription('https://airport.example/sub', 'ua', null, { fetch: fetchImpl, connect });
+    const direct = await fetchSubscription('https://airport.example/sub', 'ua', { enabled: false }, { fetch: fetchImpl, connect, lookup: async () => [] });
+    const missing = await fetchSubscription('https://airport.example/sub', 'ua', null, { fetch: fetchImpl, connect, lookup: async () => [] });
     assert.equal(direct.content, 'direct');
     assert.equal(missing.subInfo.download, 1);
     assert.deepEqual(seen, ['https://airport.example/sub', 'https://airport.example/sub']);
@@ -275,15 +275,15 @@ test('未启用或未配置代理时直接获取，不打开 SOCKS 连接', asyn
 test('启用但配置不完整时返回校验错误，并且不连接', async () => {
     const connect = () => { throw new Error('不应连接代理'); };
     await assert.rejects(
-        fetchSubscription('https://airport.example/sub', 'ua', { enabled: true, host: '', port: 1080 }, { connect }),
+        fetchSubscription('https://airport.example/sub', 'ua', { enabled: true, host: '', port: 1080 }, { connect, lookup: async () => [] }),
         /没有填写 SOCKS5 主机/
     );
     await assert.rejects(
-        fetchSubscription('https://airport.example/sub', 'ua', { enabled: true, host: 'landing.example', port: 70000 }, { connect }),
+        fetchSubscription('https://airport.example/sub', 'ua', { enabled: true, host: 'landing.example', port: 70000 }, { connect, lookup: async () => [] }),
         /端口必须是 1 到 65535/
     );
     await assert.rejects(
-        fetchSubscription('https://airport.example/sub', 'ua', { enabled: true, host: 'landing.example', port: 1080, username: '', password: SECRET }, { connect }),
+        fetchSubscription('https://airport.example/sub', 'ua', { enabled: true, host: 'landing.example', port: 1080, username: '', password: SECRET }, { connect, lookup: async () => [] }),
         /必须填写用户名/
     );
 });

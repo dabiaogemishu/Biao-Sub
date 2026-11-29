@@ -1,4 +1,4 @@
-import { assertSafeHttpUrl } from './url-guard.js';
+import { assertResolvedSafe, assertSafeHttpUrl } from './url-guard.js';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -413,6 +413,7 @@ function parseSubInfo(headers) {
 
 export async function fetchViaProxy(url, ua, proxy, deps = {}) {
     const target = assertSafeHttpUrl(url);
+    await assertResolvedSafe(target, deps);
     const safeUa = sanitizeUserAgent(ua);
     const connect = deps.connect || defaultConnect;
     const upgradeTls = deps.upgradeTls || defaultUpgradeTls;
@@ -428,6 +429,7 @@ export async function fetchViaProxy(url, ua, proxy, deps = {}) {
             if ([301, 302, 303, 307, 308].includes(message.status)) {
                 if (!message.headers.location) throw new Error('通过代理获取订阅失败：重定向没有 Location');
                 current = assertSafeHttpUrl(message.headers.location, current);
+                await assertResolvedSafe(current, deps);
                 continue;
             }
             if (message.status === 401 || message.status === 403) {
