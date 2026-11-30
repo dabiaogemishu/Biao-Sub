@@ -157,7 +157,7 @@ import { ref, computed, onMounted, watch, nextTick } from 'vue'
 import { useMainStore } from '../../stores/main.js'
 import { authFetch, loadGroups, loadResources, openResourcePreview } from '../../api/index.js'
 import { trafficSummary, trafficBadgeClass, refreshStatusText, canSwapVisible, swapVisibleNeighbors, moveItem, resourceNeedsAttention, resourceUsageLabel, resourceUsageTitle, resourceDeleteConfirmText } from '../../utils/panel.js'
-import { showToast } from '../../utils/helpers.js'
+import { showToast, startGroupFromResources } from '../../utils/helpers.js'
 import { API } from '../../api/config.js'
 
 const store = useMainStore()
